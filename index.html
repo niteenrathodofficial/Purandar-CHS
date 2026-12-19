@@ -302,12 +302,15 @@
       //   'firebase_free' = ₹0/month Firebase Google + Email Magic Link Sign-In (Spark plan, no credit card!)
       //   'firebase'      = client-side Firebase Phone Auth (requires Blaze billing for live SMS)
       //   'custom_api' = your own HTTPS backend proxy (MSG91 / Fast2SMS / Twilio Verify)
-      mode: 'preview',
+      mode: 'firebase_free',
       firebaseConfig: {
-        apiKey: '',
-        authDomain: '',
-        projectId: '',
-        appId: ''
+        apiKey: 'AIzaSyAt6EyQX80cf_NH1XdW5B5cKPVnfCHKCy4',
+        authDomain: 'purandar-awing.firebaseapp.com',
+        projectId: 'purandar-awing',
+        storageBucket: 'purandar-awing.firebasestorage.app',
+        messagingSenderId: '1073675598337',
+        appId: '1:1073675598337:web:e76b84603d6c0cfe01de00',
+        measurementId: 'G-2ZH8362YCG'
       },
       sendOtpUrl: '',     // e.g. 'https://your-backend.example.com/api/auth/send-otp'
       verifyOtpUrl: ''    // e.g. 'https://your-backend.example.com/api/auth/verify-otp'
