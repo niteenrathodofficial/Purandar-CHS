@@ -126,7 +126,7 @@
           <div id="preview-google-box" class="hidden pt-3 border-t border-stone-200/80 space-y-2">
             <p class="text-[11px] font-medium text-amber-800">Preview mode (add Firebase keys in index.html for live Google popup): enter a registered email to test.</p>
             <div class="flex gap-2">
-              <input id="preview-google-email" type="email" placeholder="rajesh.sharma@example.com"
+              <input id="preview-google-email" type="email" placeholder="purandar.awing@gmail.com"
                 class="flex-1 min-w-0 px-3 py-2 text-xs rounded-xl border border-stone-300 bg-white outline-none focus:ring-2 focus:ring-amber-500" />
               <button type="button" id="preview-google-continue" class="shrink-0 px-3.5 py-2 rounded-xl bg-stone-800 hover:bg-stone-900 text-white text-xs font-bold">Sign In</button>
             </div>
@@ -330,7 +330,7 @@
         members: [
           {
             id: 'm1', flat: 'A-101', wing: 'A', floor: 1, name: 'Rajesh Sharma',
-            phone: '9920489790', email: 'rajesh.sharma@example.com', role: 'committee',
+            phone: '9920489790', email: 'purandar.awing@gmail.com', role: 'committee',
             designation: 'Secretary', occupancy: 'Owner Occupied',
             familyCount: 4, vehicles: ['MH-04-AB-1234 (Car)', 'MH-04-CD-5678 (Scooter)'],
             parking: 'P-A1', emergencyContact: '9820199001 (Meena Sharma)',
@@ -661,7 +661,7 @@
           },
           {
             id: 'c2', name: 'Rajesh Sharma', designation: 'Secretary',
-            flat: 'A-101', phone: '9920489790', email: 'rajesh.sharma@example.com'
+            flat: 'A-101', phone: '9920489790', email: 'purandar.awing@gmail.com'
           },
           {
             id: 'c3', name: 'Anil Kulkarni', designation: 'Treasurer',
@@ -689,6 +689,8 @@
           if (adminMember && adminMember.phone === '9820111223') adminMember.phone = '9920489790';
           const adminCm = (parsed.committeeMembers || []).find(c => c.id === 'c2');
           if (adminCm && adminCm.phone === '9820111223') adminCm.phone = '9920489790';
+          if (adminMember && (!adminMember.email || adminMember.email === 'rajesh.sharma@example.com')) adminMember.email = 'purandar.awing@gmail.com';
+          if (adminCm && (!adminCm.email || adminCm.email === 'rajesh.sharma@example.com')) adminCm.email = 'purandar.awing@gmail.com';
           if (!parsed.config) parsed.config = defaults.config;
           parsed.config.ownerPermissions = { ...defaults.config.ownerPermissions, ...(parsed.config.ownerPermissions || {}) };
           parsed.config.tenantPermissions = { ...defaults.config.tenantPermissions, ...(parsed.config.tenantPermissions || {}) };
