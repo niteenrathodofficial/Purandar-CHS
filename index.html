@@ -851,20 +851,43 @@
 
     function refreshCurrentUserFromState() {
       if (!currentUser) return;
+      // 1. Prefer exact authenticated Google email match (prevents cross-user leakage when phones are shared)
+      const authEmail = String(currentUser.authEmail || currentUser.email || '').trim().toLowerCase();
+      if (authEmail) {
+        const byEmail = findUserByEmail(authEmail);
+        if (byEmail) {
+          currentUser = { ...byEmail, authEmail };
+          return;
+        }
+      }
+      // 2. Fallback to exact ID match only (never shared mobile lookup)
       if (currentUser.userType === 'tenant') {
-        const m = state.members.find(x => x.id === currentUser.id);
+        const baseId = currentUser.flatId || String(currentUser.id || '').replace(/^tenant-/, '');
+        const m = state.members.find(x => x.id === baseId);
         if (m && m.tenant) {
           currentUser = {
             ...m,
+            id: 'tenant-' + m.id,
+            flatId: m.id,
             userType: 'tenant',
             name: m.tenant.name,
             phone: m.tenant.phone,
-            email: m.tenant.email || ''
+            email: m.tenant.email || '',
+            tenantInfo: m.tenant,
+            ownerName: m.name,
+            ownerPhone: m.phone
           };
         }
       } else {
         const m = state.members.find(x => x.id === currentUser.id);
-        if (m) currentUser = { ...m, userType: m.role === 'committee' ? 'admin' : 'owner' };
+        if (m) {
+          const cmRole = typeof getCommitteeDesignationForMember === 'function' ? getCommitteeDesignationForMember(m) : null;
+          currentUser = {
+            ...m,
+            designation: cmRole || m.designation,
+            userType: (m.role === 'committee' || cmRole) ? 'admin' : 'owner'
+          };
+        }
       }
     }
 
@@ -1527,12 +1550,32 @@
       if (!clean) return null;
       const owner = state.members.find(m => String(m.email || '').trim().toLowerCase() === clean);
       if (owner) {
-        return { ...owner, userType: owner.role === 'committee' ? 'admin' : 'owner' };
+        const cmRole = typeof getCommitteeDesignationForMember === 'function' ? getCommitteeDesignationForMember(owner) : null;
+        return {
+          ...owner,
+          authEmail: clean,
+          designation: cmRole || owner.designation,
+          userType: (owner.role === 'committee' || cmRole) ? 'admin' : 'owner'
+        };
       }
       const cm = (state.committeeMembers || []).find(c => String(c.email || '').trim().toLowerCase() === clean);
       if (cm) {
+        const cmFlatClean = String(cm.flat || '').trim().toUpperCase();
+        const ownFlat = cmFlatClean
+          ? state.members.find(m => String(m.flat || '').trim().toUpperCase() === cmFlatClean)
+          : null;
+        if (ownFlat) {
+          return {
+            ...ownFlat,
+            authEmail: clean,
+            email: ownFlat.email || cm.email,
+            role: 'committee',
+            userType: 'admin',
+            designation: cm.designation || ownFlat.designation || 'Committee Member'
+          };
+        }
         return {
-          id: 'cm-' + cm.id, flat: cm.flat, wing: (cm.flat || 'A').split('-')[0],
+          id: 'cm-' + cm.id, authEmail: clean, flat: cm.flat, wing: (cm.flat || 'A').split('-')[0],
           name: cm.name, phone: cm.phone, email: cm.email,
           role: 'committee', userType: 'admin', designation: cm.designation,
           occupancy: 'Owner Occupied', parking: '', vehicles: [],
@@ -1589,9 +1632,7 @@
     }
 
     function refreshCurrentUser() {
-      if (!currentUser) return;
-      const fresh = findUserByPhone(currentUser.phone);
-      if (fresh) currentUser = fresh;
+      refreshCurrentUserFromState();
     }
 
     function getStatusBadge(status) {
@@ -2411,8 +2452,11 @@
           </div>
         `;
       }
-      const m = state.members.find(x => x.id === currentUser.id) || currentUser;
-      currentUser = { ...m, userType: m.role === 'committee' ? 'admin' : 'owner' };
+      const authEmail = String(currentUser.authEmail || currentUser.email || '').trim().toLowerCase();
+      const ownById = state.members.find(x => x.id === currentUser.id);
+      const ownByEmail = !ownById && authEmail ? state.members.find(x => String(x.email || '').trim().toLowerCase() === authEmail) : null;
+      const ownByFlat = !ownById && !ownByEmail && currentUser.flat ? state.members.find(x => String(x.flat || '').trim().toUpperCase() === String(currentUser.flat || '').trim().toUpperCase()) : null;
+      const m = ownById || ownByEmail || ownByFlat || currentUser;
       return `
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
           <!-- Left: Personal & Flat Info -->
