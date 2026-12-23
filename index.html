@@ -1023,7 +1023,9 @@
 
     // Filters
     let dirFilterOccupancy = 'All';
-    let dirFilterWing = 'All';
+    let dirFilterFloor = 'All';
+    const BUILDING_FLOORS = 24;
+    const FLATS_PER_FLOOR = 8;
     let dirSearch = '';
     let maintFilterStatus = 'All';
     let maintSearch = '';
@@ -1056,7 +1058,7 @@
         mob_gallery: 'Gallery', mob_rules: 'Rules', mob_control: 'Control',
         logout: 'Logout', resetData: 'Reset Data', addFlat: 'Add Flat',
         searchDir: 'Search flat, owner, tenant, mobile or vehicle...',
-        allWings: 'All Wings', allStatus: 'All Status',
+        allWings: 'All Floors', allStatus: 'All Status',
         ownerOccupied: 'Owner Occupied', rented: 'Rented', vacant: 'Vacant', pendingPossession: 'Pending for Possession',
         vehiclesLabel: 'Vehicles', noVehicles: 'No vehicles registered',
         totalFlats: 'Total Residences', upcomingEvents: 'Upcoming Events',
@@ -1093,7 +1095,7 @@
         mob_gallery: 'गैलरी', mob_rules: 'नियम', mob_control: 'कंट्रोल',
         logout: 'लॉगआउट', resetData: 'डेटा रीसेट', addFlat: 'फ्लैट जोड़ें',
         searchDir: 'फ्लैट, मालिक, किराएदार, मोबाइल या वाहन खोजें...',
-        allWings: 'सभी विंग', allStatus: 'सभी स्थिति',
+        allWings: 'सभी मंजिलें', allStatus: 'सभी स्थिति',
         ownerOccupied: 'स्वयं निवास', rented: 'किराए पर', vacant: 'खाली', pendingPossession: 'कब्जा लंबित',
         vehiclesLabel: 'वाहन विवरण', noVehicles: 'कोई वाहन पंजीकृत नहीं',
         totalFlats: 'कुल आवास', upcomingEvents: 'आगामी कार्यक्रम',
@@ -1130,7 +1132,7 @@
         mob_gallery: 'गॅलरी', mob_rules: 'नियम', mob_control: 'कंट्रोल',
         logout: 'लॉगआउट', resetData: 'रीसेट', addFlat: 'फ्लॅट जोडा',
         searchDir: 'फ्लॅट, मालक, भाडेकरू, मोबाईल किंवा वाहन शोधा...',
-        allWings: 'सर्व विंग', allStatus: 'सर्व स्थिती',
+        allWings: 'सर्व मजले', allStatus: 'सर्व स्थिती',
         ownerOccupied: 'स्वतः राहात आहेत', rented: 'भाड्याने दिलेला', vacant: 'रिकामा', pendingPossession: 'ताबा प्रलंबित',
         vehiclesLabel: 'वाहन तपशील', noVehicles: 'कोणतेही वाहन नोंदवलेले नाही',
         totalFlats: 'एकूण सदनिका', upcomingEvents: 'आगामी कार्यक्रम',
@@ -1662,6 +1664,20 @@
       });
       if (match && match.designation) return match.designation;
       if (m.role === 'committee' && m.designation) return m.designation;
+      return null;
+    }
+
+    function getFloorForMember(m) {
+      if (!m) return null;
+      const flatStr = String(m.flat || '').trim();
+      const digitsMatch = flatStr.match(/(\d{3,4})$/);
+      if (digitsMatch) {
+        const num = Number(digitsMatch[1]);
+        const fl = Math.floor(num / 100);
+        if (fl >= 1 && fl <= BUILDING_FLOORS) return fl;
+      }
+      const f = Number(m.floor);
+      if (f >= 1 && f <= BUILDING_FLOORS) return f;
       return null;
     }
 
@@ -2579,11 +2595,16 @@
     // 3. RESIDENCES DIRECTORY VIEW (Visible to all members; extra details for Committee)
     // =========================================================================
     function renderDirectoryHTML() {
-      const wings = [...new Set(state.members.map(m => m.wing))].sort();
+      const floorCounts = {};
+      for (let fl = 1; fl <= BUILDING_FLOORS; fl++) floorCounts[fl] = 0;
+      state.members.forEach(m => {
+        const fl = getFloorForMember(m);
+        if (fl && floorCounts[fl] !== undefined) floorCounts[fl]++;
+      });
       const filtered = state.members.filter(m => {
         if (dirFilterOccupancy === 'Committee') { if (!getCommitteeDesignationForMember(m)) return false; }
         else if (dirFilterOccupancy !== 'All' && m.occupancy !== dirFilterOccupancy) return false;
-        if (dirFilterWing !== 'All' && m.wing !== dirFilterWing) return false;
+        if (dirFilterFloor !== 'All' && String(getFloorForMember(m) || '') !== String(dirFilterFloor)) return false;
         if (dirSearch.trim()) {
           const q = dirSearch.toLowerCase();
           const matchTenant = m.tenant && (
@@ -2619,9 +2640,11 @@
             <input id="dir-search" type="text" value="${escapeHtml(dirSearch)}" placeholder="${escapeHtml(t('searchDir'))}"
               class="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 focus:ring-2 focus:ring-brand-500 outline-none" />
           </div>
-          <select id="dir-wing" class="px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white outline-none focus:ring-2 focus:ring-brand-500">
-            <option value="All" ${dirFilterWing === 'All' ? 'selected' : ''}>${escapeHtml(t('allWings'))}</option>
-            ${wings.map(w => `<option value="${w}" ${dirFilterWing === w ? 'selected' : ''}>Wing ${w}</option>`).join('')}
+          <select id="dir-floor" class="px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white outline-none focus:ring-2 focus:ring-brand-500">
+            <option value="All" ${dirFilterFloor === 'All' ? 'selected' : ''}>${escapeHtml(t('allWings'))} (24 Floors • ${BUILDING_FLOORS * FLATS_PER_FLOOR} Flats)</option>
+            ${Array.from({ length: BUILDING_FLOORS }, (_, i) => i + 1).map(fl =>
+              `<option value="${fl}" ${String(dirFilterFloor) === String(fl) ? 'selected' : ''}>Floor ${fl}${floorCounts[fl] ? ` (${floorCounts[fl]})` : ''}</option>`
+            ).join('')}
           </select>
           <select id="dir-occ" class="px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white outline-none focus:ring-2 focus:ring-brand-500">
             <option value="All" ${dirFilterOccupancy === 'All' ? 'selected' : ''}>${escapeHtml(t('allStatus'))}</option>
@@ -2654,7 +2677,7 @@
                 <div class="mt-3 space-y-1.5 text-xs text-slate-600">
                   <p class="flex items-center gap-1.5"><i data-lucide="phone" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i> ${isCommittee() || m.id === currentUser.id || canSee('showOtherPhones') ? escapeHtml(formatPhone(m.phone)) : `••••• •${m.phone.slice(-4)} (Hidden by Admin)`}</p>
                   ${isCommittee() && m.email ? `<p class="flex items-center gap-1.5 break-all"><i data-lucide="mail" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i> ${escapeHtml(m.email)}</p>` : ''}
-                  <p class="flex items-center gap-1.5"><i data-lucide="parking-square" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i> ${escapeHtml(t('parking'))}: ${escapeHtml(m.parking || '—')}</p>
+                  <p class="flex items-center gap-1.5"><i data-lucide="layers" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i> Floor ${escapeHtml(getFloorForMember(m) || m.floor || '—')} • ${escapeHtml(t('parking'))}: ${escapeHtml(m.parking || '—')}</p>
                   <p class="flex items-center gap-1.5"><i data-lucide="calendar-check" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i> Possession: ${formatDateReadable(m.possessionDate || m.moveInDate)}</p>
                 </div>
 
@@ -2708,7 +2731,7 @@
 
         ${(isCommittee() || isAdmin() || canSee('showTenantNames')) ? (() => {
           const tenants = state.members.filter(m => m.occupancy === 'Rented' && m.tenant).filter(m => {
-            if (dirFilterWing !== 'All' && m.wing !== dirFilterWing) return false;
+            if (dirFilterFloor !== 'All' && String(getFloorForMember(m) || '') !== String(dirFilterFloor)) return false;
             if (dirSearch.trim()) {
               const q = dirSearch.toLowerCase();
               const tObj = m.tenant;
@@ -3907,7 +3930,7 @@
             state.members.push({
               id: 'm' + Date.now() + Math.floor(Math.random() * 1000),
               flat, wing: String(r.Wing || flat.split('-')[0] || 'A').trim().toUpperCase(),
-              floor: 1, name, phone: phone.length === 10 ? phone : '9800000000',
+              floor: Number(r.Floor || r.floor) || getFloorForMember({ flat }) || 1, name, phone: phone.length === 10 ? phone : '9800000000',
               email: String(r.Email || '').trim(), role: 'member', designation: 'Member',
               occupancy: occ, familyCount: occ === 'Vacant' ? 0 : 3,
               vehicles, parking: String(r.Parking || '').trim(),
@@ -4018,8 +4041,8 @@
     function bindDynamicViewListeners() {
       const ds = document.getElementById('dir-search');
       if (ds) ds.addEventListener('input', (e) => { dirSearch = e.target.value; renderView(); });
-      const dw = document.getElementById('dir-wing');
-      if (dw) dw.addEventListener('change', (e) => { dirFilterWing = e.target.value; renderView(); });
+      const dfl = document.getElementById('dir-floor');
+      if (dfl) dfl.addEventListener('change', (e) => { dirFilterFloor = e.target.value; renderView(); });
       const docc = document.getElementById('dir-occ');
       if (docc) docc.addEventListener('change', (e) => { dirFilterOccupancy = e.target.value; renderView(); });
 
@@ -4864,7 +4887,7 @@
                 ${cmRole ? `<span class="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200"><i data-lucide="shield" class="w-3 h-3"></i>${escapeHtml(cmRole)}</span>` : ''}
               </div>
               <h3 class="text-xl font-extrabold text-slate-900 mt-2">${escapeHtml(m.name)}</h3>
-              <p class="text-xs text-slate-500">Wing ${escapeHtml(m.wing || '-')} • Floor ${escapeHtml(m.floor || '-')} • Possession: ${formatDateReadable(m.possessionDate || m.moveInDate)}</p>
+              <p class="text-xs text-slate-500">Floor ${escapeHtml(getFloorForMember(m) || m.floor || '-')} • Possession: ${formatDateReadable(m.possessionDate || m.moveInDate)}</p>
             </div>
             <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
           </div>
@@ -5035,7 +5058,7 @@
           id: 'm' + Date.now(),
           flat: document.getElementById('mf-flat').value.trim().toUpperCase(),
           wing: document.getElementById('mf-wing').value.trim().toUpperCase(),
-          floor: 1,
+          floor: getFloorForMember({ flat: document.getElementById('mf-flat').value.trim().toUpperCase() }) || 1,
           name: document.getElementById('mf-name').value.trim(),
           phone, email: '', role: 'member', designation: 'Member',
           occupancy: occ, familyCount: occ === 'Vacant' ? 0 : 3,
