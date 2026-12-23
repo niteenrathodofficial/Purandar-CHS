@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SocietyHub — Cooperative Housing Society Portal</title>
+  <title>Purandar CHS — Cooperative Housing Society Portal</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -119,7 +119,6 @@
 
         <!-- Google Sign-In Only (Firebase Auth — Free Spark Plan) -->
         <div id="step-google-panel" class="space-y-4">
-          <p class="text-xs sm:text-sm text-stone-600 leading-relaxed">Sign in with your society-registered Google email account to access the portal.</p>
           <button type="button" id="google-login-btn" class="w-full flex items-center justify-center gap-2.5 py-3.5 px-4 rounded-xl bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 hover:from-amber-700 hover:to-orange-800 text-white text-sm font-bold shadow-md shadow-amber-900/20 transition active:scale-[0.99]">
             <i data-lucide="chrome" class="w-5 h-5 text-white"></i>
             <span>Continue with Google</span>
@@ -877,6 +876,7 @@
           updateDbStatusUI();
           return;
         }
+        if (rtdbRef && dbSyncStatus === 'live') return;
         rtdb = firebase.database();
         dbSyncStatus = 'connecting';
         updateDbStatusUI();
@@ -1789,19 +1789,27 @@
     function loginSuccess(user) {
       try { sessionStorage.removeItem('purandar_google_redirect_pending'); } catch (_) {}
       setGoogleLoginLoading(false);
+      const appShell = document.getElementById('app-shell');
+      const alreadyLoggedIn = currentUser && currentUser.id === user.id && currentUser.email === user.email && appShell && !appShell.classList.contains('hidden');
+      if (alreadyLoggedIn) return;
       currentUser = user;
       document.getElementById('login-view').classList.add('hidden');
-      document.getElementById('app-shell').classList.remove('hidden');
+      appShell.classList.remove('hidden');
       updateShellUserUI();
       currentView = 'dashboard';
       renderView();
-      if (typeof initRealtimeDatabase === 'function') initRealtimeDatabase();
+      if (typeof initRealtimeDatabase === 'function' && !rtdbRef) initRealtimeDatabase();
       showToast(`Welcome back, ${user.name} (${user.flat})`, 'success');
     }
 
     function logout() {
       currentUser = null;
       pendingOtpPhone = null;
+      try { sessionStorage.removeItem('purandar_google_redirect_pending'); } catch (_) {}
+      setGoogleLoginLoading(false);
+      if (rtdbRef) { try { rtdbRef.off('value'); } catch (_) {} rtdbRef = null; }
+      dbSyncStatus = 'local';
+      if (typeof updateDbStatusUI === 'function') updateDbStatusUI();
       if (activeChart) { activeChart.destroy(); activeChart = null; }
       document.getElementById('app-shell').classList.add('hidden');
       document.getElementById('login-view').classList.remove('hidden');
@@ -4696,7 +4704,7 @@
           if (!firebase.apps.length) firebase.initializeApp(AUTH_CONFIG.firebaseConfig);
           firebase.auth().onAuthStateChanged((fbUser) => {
             if (fbUser && fbUser.email) {
-              initRealtimeDatabase();
+              if (!rtdbRef) initRealtimeDatabase();
               if (!currentUser) handleGoogleEmailLogin(fbUser.email);
             }
           });
