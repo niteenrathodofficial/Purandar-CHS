@@ -1684,14 +1684,32 @@
       if (!user) {
         errEl.textContent = `Google email (${email}) is not registered with Purandar CHS. Contact the committee secretary.`;
         errEl.classList.remove('hidden');
+        try { sessionStorage.removeItem('purandar_google_redirect_pending'); } catch (_) {}
+        setGoogleLoginLoading(false);
         return;
       }
       loginSuccess(user);
     }
 
+    function setGoogleLoginLoading(isLoading, labelText = 'Signing you in with Google...') {
+      const btn = document.getElementById('google-login-btn');
+      if (!btn) return;
+      if (isLoading) {
+        if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.classList.add('opacity-75', 'cursor-wait');
+        btn.innerHTML = `<span class="inline-flex items-center gap-2"><span class="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span><span>${labelText}</span></span>`;
+      } else {
+        btn.disabled = false;
+        btn.classList.remove('opacity-75', 'cursor-wait');
+        if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+      }
+    }
+
     document.getElementById('google-login-btn').addEventListener('click', async () => {
       const errEl = document.getElementById('free-auth-err');
       errEl.classList.add('hidden');
+      setGoogleLoginLoading(true, 'Connecting to Google...');
       if (AUTH_CONFIG.firebaseConfig && AUTH_CONFIG.firebaseConfig.apiKey && window.firebase) {
         try {
           if (!firebase.apps.length) firebase.initializeApp(AUTH_CONFIG.firebaseConfig);
@@ -1709,6 +1727,7 @@
               provider.setCustomParameters({ prompt: 'select_account' });
               errEl.textContent = 'Popup was blocked — redirecting to Google Sign-In...';
               errEl.classList.remove('hidden');
+              try { sessionStorage.setItem('purandar_google_redirect_pending', '1'); } catch (_) {}
               await firebase.auth().signInWithRedirect(provider);
               return;
             } catch (redErr) {
@@ -1740,6 +1759,9 @@
         const existingUser = firebase.auth().currentUser;
         if (existingUser && existingUser.email && !currentUser) {
           handleGoogleEmailLogin(existingUser.email);
+        } else {
+          try { sessionStorage.removeItem('purandar_google_redirect_pending'); } catch (_) {}
+          setGoogleLoginLoading(false);
         }
       } catch (err) {
         const errEl = document.getElementById('free-auth-err');
@@ -1765,6 +1787,8 @@
     }
 
     function loginSuccess(user) {
+      try { sessionStorage.removeItem('purandar_google_redirect_pending'); } catch (_) {}
+      setGoogleLoginLoading(false);
       currentUser = user;
       document.getElementById('login-view').classList.add('hidden');
       document.getElementById('app-shell').classList.remove('hidden');
@@ -4661,6 +4685,11 @@
       if (as) as.addEventListener('change', (e) => setLanguage(e.target.value));
       applyStaticTranslations();
       if (window.lucide) lucide.createIcons();
+      try {
+        if (sessionStorage.getItem('purandar_google_redirect_pending') === '1') {
+          setGoogleLoginLoading(true, 'Signing you in with Google...');
+        }
+      } catch (_) {}
       checkFirebaseRedirectSignIn();
       if (window.firebase && AUTH_CONFIG.firebaseConfig && AUTH_CONFIG.firebaseConfig.apiKey) {
         try {
