@@ -34,7 +34,7 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <style>
     * { box-sizing: border-box; }
     body { font-family: 'Inter', system-ui, sans-serif; background-color: #f4f7f7; color: #0f172a; }
@@ -311,6 +311,7 @@
       firebaseConfig: {
         apiKey: 'AIzaSyAt6EyQX80cf_NH1XdW5B5cKPVnfCHKCy4',
         authDomain: 'purandar-awing.firebaseapp.com',
+        databaseURL: 'https://purandar-awing-default-rtdb.asia-southeast1.firebasedatabase.app',
         projectId: 'purandar-awing',
         storageBucket: 'purandar-awing.firebasestorage.app',
         messagingSenderId: '1073675598337',
@@ -721,12 +722,11 @@
     }
 
     // =========================================================================
-    // REAL-TIME CLOUD DATABASE (Firebase Cloud Firestore — Free Spark Plan ₹0)
+    // REAL-TIME CLOUD DATABASE (Firebase Realtime Database — Free Spark Plan ₹0)
     // =========================================================================
-    const FIRESTORE_COLLECTION = 'societies';
-    const FIRESTORE_DOC_ID = 'purandar_chs';
-    let firestoreDb = null;
-    let dbUnsubscribe = null;
+    const RTDB_PATH = 'societies/purandar_chs';
+    let rtdb = null;
+    let rtdbRef = null;
     let dbSyncStatus = 'local'; // 'connecting' | 'live' | 'local' | 'error'
     let dbLastError = '';
     let dbLastSyncedAt = null;
@@ -786,7 +786,7 @@
       } else {
         const msg = dbSyncStatus === 'live'
           ? 'Connected to live Purandar CHS database (real-time sync active).'
-          : 'Currently using cached data. Connect Firestore in Firebase Console for multi-device sync.';
+          : 'Currently using cached data. Enable Realtime Database rules in Firebase Console for multi-device sync.';
         showToast(msg, dbSyncStatus === 'live' ? 'success' : 'info');
       }
     }
@@ -872,23 +872,24 @@
     async function initRealtimeDatabase() {
       try {
         const app = initFirebaseAppSafe();
-        if (!app || !firebase.firestore) {
+        if (!app || !firebase.database) {
           dbSyncStatus = 'local';
           updateDbStatusUI();
           return;
         }
-        firestoreDb = firebase.firestore();
+        rtdb = firebase.database();
         dbSyncStatus = 'connecting';
         updateDbStatusUI();
 
-        const docRef = firestoreDb.collection(FIRESTORE_COLLECTION).doc(FIRESTORE_DOC_ID);
-        if (dbUnsubscribe) { dbUnsubscribe(); dbUnsubscribe = null; }
+        if (rtdbRef) { rtdbRef.off('value'); }
+        rtdbRef = rtdb.ref(RTDB_PATH);
 
-        dbUnsubscribe = docRef.onSnapshot(async (snap) => {
-          if (!snap.exists) {
-            // Seed cloud database on very first connection
+        rtdbRef.on('value', async (snap) => {
+          const remoteData = snap.val();
+          if (!remoteData) {
+            // Seed Realtime Database on very first connection
             try {
-              await docRef.set(serializeStateForFirestore(state));
+              await rtdbRef.set(serializeStateForFirestore(state));
               dbSyncStatus = 'live';
               dbLastError = '';
               dbLastSyncedAt = getNowReadable();
@@ -901,7 +902,6 @@
             return;
           }
 
-          const remoteData = snap.data();
           isApplyingRemoteSnapshot = true;
           try {
             state = hydrateStateFromFirestore(remoteData);
@@ -932,10 +932,10 @@
       }
     }
 
-    async function pushStateToFirestore(reason = 'update') {
-      if (!firestoreDb || isApplyingRemoteSnapshot) return false;
+    async function pushStateToRtdb(reason = 'update') {
+      if (!rtdb || isApplyingRemoteSnapshot) return false;
       try {
-        await firestoreDb.collection(FIRESTORE_COLLECTION).doc(FIRESTORE_DOC_ID).set(serializeStateForFirestore(state));
+        await rtdb.ref(RTDB_PATH).set(serializeStateForFirestore(state));
         dbSyncStatus = 'live';
         dbLastError = '';
         dbLastSyncedAt = getNowReadable();
@@ -945,21 +945,21 @@
         dbSyncStatus = 'error';
         dbLastError = err && err.message ? err.message : String(err);
         updateDbStatusUI();
-        console.warn('Firestore write failed (' + reason + '):', dbLastError);
+        console.warn('RTDB write failed (' + reason + '):', dbLastError);
         return false;
       }
     }
 
     async function syncNowToDatabase() {
-      if (!firestoreDb) {
+      if (!rtdb) {
         await initRealtimeDatabase();
         return;
       }
-      const ok = await pushStateToFirestore('manual_sync');
+      const ok = await pushStateToRtdb('manual_sync');
       if (ok) {
-        showToast('All society records synced to live Firestore database!', 'success');
+        showToast('All society records synced to live Realtime Database!', 'success');
       } else {
-        showToast('Could not reach Firestore. Check rules & internet in Firebase Console.', 'error');
+        showToast('Could not reach Realtime Database. Check rules & sign-in in Firebase Console.', 'error');
       }
       if (currentView === 'control-panel') renderView();
     }
@@ -968,36 +968,26 @@
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch (e) { /* ignore */ }
-      if (firestoreDb && !isApplyingRemoteSnapshot) {
-        pushStateToFirestore('state_change');
+      if (rtdb && !isApplyingRemoteSnapshot) {
+        pushStateToRtdb('state_change');
       }
     }
 
     async function savePaymentToSubcollection(paymentRecord) {
-      if (!firestoreDb) return;
+      if (!rtdb) return;
       try {
-        await firestoreDb
-          .collection(FIRESTORE_COLLECTION)
-          .doc(FIRESTORE_DOC_ID)
-          .collection('payments')
-          .doc(paymentRecord.id)
-          .set(paymentRecord);
+        await rtdb.ref(RTDB_PATH + '/payments/' + paymentRecord.id).set(paymentRecord);
       } catch (e) {
-        console.warn('Payment subcollection write skipped:', e.message || e);
+        console.warn('Payment record write skipped:', e.message || e);
       }
     }
 
     async function saveReminderToSubcollection(remRecord) {
-      if (!firestoreDb) return;
+      if (!rtdb) return;
       try {
-        await firestoreDb
-          .collection(FIRESTORE_COLLECTION)
-          .doc(FIRESTORE_DOC_ID)
-          .collection('reminders')
-          .doc(remRecord.id)
-          .set(remRecord);
+        await rtdb.ref(RTDB_PATH + '/reminders/' + remRecord.id).set(remRecord);
       } catch (e) {
-        console.warn('Reminder subcollection write skipped:', e.message || e);
+        console.warn('Reminder record write skipped:', e.message || e);
       }
     }
 
@@ -3065,7 +3055,7 @@
             <div>
               <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
                 <i data-lucide="database" class="w-4 h-4 ${dbSyncStatus === 'live' ? 'text-emerald-600' : 'text-amber-600'}"></i>
-                Cloud Database (Firebase Firestore — ₹0/mo Free Spark Plan)
+                Firebase Realtime Database — ₹0/mo Free Spark Plan
               </h3>
               <p class="text-xs text-slate-500 mt-0.5">
                 Status: <strong class="${dbSyncStatus === 'live' ? 'text-emerald-700' : dbSyncStatus === 'error' ? 'text-rose-700' : 'text-amber-700'}">
@@ -3081,7 +3071,7 @@
           </div>
           <div class="mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
             <p class="font-semibold text-slate-800 mb-1">One-time Firebase Console setup (if not enabled yet):</p>
-            <p>Open <strong>Firebase Console (purandar-awing) → Build → Firestore Database → Create database → Start in production mode</strong>, then allow signed-in users under Rules. All society members, dues, payments, bank details, and reminders sync automatically in real time.</p>
+            <p>Connected to <code class="font-mono text-slate-800">https://purandar-awing-default-rtdb.asia-southeast1.firebasedatabase.app</code>. Ensure <strong>Realtime Database → Rules</strong> grants <code class="font-mono text-slate-800">auth != null</code> on <code class="font-mono text-slate-800">societies/purandar_chs</code>. All society members, dues, payments, bank details, and reminders sync automatically in real time.</p>
           </div>
         </div>
 
