@@ -1737,8 +1737,14 @@
       document.getElementById('modal-overlay').classList.add('hidden');
     }
 
-    document.getElementById('modal-overlay').addEventListener('click', (e) => {
-      if (e.target.id === 'modal-overlay') closeModal();
+    let modalMouseDownOnOverlay = false;
+    const modalOverlayEl = document.getElementById('modal-overlay');
+    modalOverlayEl.addEventListener('mousedown', (e) => {
+      modalMouseDownOnOverlay = (e.target.id === 'modal-overlay');
+    });
+    modalOverlayEl.addEventListener('click', (e) => {
+      if (e.target.id === 'modal-overlay' && modalMouseDownOnOverlay) closeModal();
+      modalMouseDownOnOverlay = false;
     });
 
     function getSocietyStats() {
