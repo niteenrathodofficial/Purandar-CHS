@@ -1696,11 +1696,27 @@
         try {
           if (!firebase.apps.length) firebase.initializeApp(AUTH_CONFIG.firebaseConfig);
           const provider = new firebase.auth.GoogleAuthProvider();
+          provider.setCustomParameters({ prompt: 'select_account' });
           const res = await firebase.auth().signInWithPopup(provider);
           const email = res.user && res.user.email;
           if (!email) throw new Error('Could not read your Google email.');
           handleGoogleEmailLogin(email);
         } catch (err) {
+          const code = err && err.code ? err.code : '';
+          if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment' || code === 'auth/cancelled-popup-request') {
+            try {
+              const provider = new firebase.auth.GoogleAuthProvider();
+              provider.setCustomParameters({ prompt: 'select_account' });
+              errEl.textContent = 'Popup was blocked — redirecting to Google Sign-In...';
+              errEl.classList.remove('hidden');
+              await firebase.auth().signInWithRedirect(provider);
+              return;
+            } catch (redErr) {
+              errEl.textContent = redErr && redErr.message ? redErr.message : 'Google Sign-In redirect failed.';
+              errEl.classList.remove('hidden');
+              return;
+            }
+          }
           errEl.textContent = err && err.message ? err.message : 'Google Sign-In cancelled or failed.';
           errEl.classList.remove('hidden');
         }
@@ -1711,6 +1727,28 @@
         if (input) input.focus();
       }
     });
+
+    async function checkFirebaseRedirectSignIn() {
+      if (!window.firebase || !AUTH_CONFIG.firebaseConfig || !AUTH_CONFIG.firebaseConfig.apiKey) return;
+      try {
+        if (!firebase.apps.length) firebase.initializeApp(AUTH_CONFIG.firebaseConfig);
+        const res = await firebase.auth().getRedirectResult();
+        if (res && res.user && res.user.email) {
+          handleGoogleEmailLogin(res.user.email);
+          return;
+        }
+        const existingUser = firebase.auth().currentUser;
+        if (existingUser && existingUser.email && !currentUser) {
+          handleGoogleEmailLogin(existingUser.email);
+        }
+      } catch (err) {
+        const errEl = document.getElementById('free-auth-err');
+        if (errEl && err && err.message) {
+          errEl.textContent = err.message;
+          errEl.classList.remove('hidden');
+        }
+      }
+    }
 
     const pCont = document.getElementById('preview-google-continue');
     if (pCont) {
@@ -1733,6 +1771,7 @@
       updateShellUserUI();
       currentView = 'dashboard';
       renderView();
+      if (typeof initRealtimeDatabase === 'function') initRealtimeDatabase();
       showToast(`Welcome back, ${user.name} (${user.flat})`, 'success');
     }
 
@@ -4622,7 +4661,18 @@
       if (as) as.addEventListener('change', (e) => setLanguage(e.target.value));
       applyStaticTranslations();
       if (window.lucide) lucide.createIcons();
-      initRealtimeDatabase();
+      checkFirebaseRedirectSignIn();
+      if (window.firebase && AUTH_CONFIG.firebaseConfig && AUTH_CONFIG.firebaseConfig.apiKey) {
+        try {
+          if (!firebase.apps.length) firebase.initializeApp(AUTH_CONFIG.firebaseConfig);
+          firebase.auth().onAuthStateChanged((fbUser) => {
+            if (fbUser && fbUser.email) {
+              initRealtimeDatabase();
+              if (!currentUser) handleGoogleEmailLogin(fbUser.email);
+            }
+          });
+        } catch (_) {}
+      }
     });
   </script>
 </body>
