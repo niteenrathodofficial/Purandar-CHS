@@ -1667,6 +1667,182 @@
       return null;
     }
 
+    function getLeaseTimeline(leaseStart, leaseEnd) {
+      if (!leaseEnd) return null;
+      const end = new Date(leaseEnd + 'T00:00:00');
+      if (isNaN(end.getTime())) return null;
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const daysLeft = Math.ceil((end - today) / 86400000);
+      let pct = 0;
+      if (leaseStart) {
+        const start = new Date(leaseStart + 'T00:00:00');
+        if (!isNaN(start.getTime()) && end > start) {
+          pct = Math.round(((today - start) / (end - start)) * 100);
+          pct = Math.max(0, Math.min(100, pct));
+        }
+      } else {
+        pct = daysLeft <= 0 ? 100 : (daysLeft <= 30 ? 90 : (daysLeft <= 90 ? 70 : 35));
+      }
+      if (daysLeft < 0) {
+        const ago = Math.abs(daysLeft);
+        return {
+          daysLeft, pct: 100, state: 'expired',
+          label: `Expired ${ago} day${ago === 1 ? '' : 's'} ago`,
+          barClass: 'bg-rose-500',
+          badgeClass: 'bg-rose-100 text-rose-800 border-rose-200'
+        };
+      }
+      if (daysLeft === 0) {
+        return {
+          daysLeft: 0, pct: 100, state: 'today',
+          label: 'Expires today',
+          barClass: 'bg-rose-500',
+          badgeClass: 'bg-rose-100 text-rose-800 border-rose-200'
+        };
+      }
+      if (daysLeft <= 30) {
+        return {
+          daysLeft, pct, state: 'soon',
+          label: `${daysLeft} day${daysLeft === 1 ? '' : 's'} left`,
+          barClass: 'bg-amber-500',
+          badgeClass: 'bg-amber-100 text-amber-900 border-amber-200'
+        };
+      }
+      if (daysLeft <= 60) {
+        return {
+          daysLeft, pct, state: 'upcoming',
+          label: `${daysLeft} days left`,
+          barClass: 'bg-yellow-500',
+          badgeClass: 'bg-yellow-100 text-yellow-900 border-yellow-200'
+        };
+      }
+      return {
+        daysLeft, pct, state: 'active',
+        label: `${daysLeft} days left`,
+        barClass: 'bg-emerald-500',
+        badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200'
+      };
+    }
+
+    function renderLeaseTimelineHTML(m, compact = false) {
+      if (!m || !m.tenant || !m.tenant.leaseEnd) return '';
+      const tl = getLeaseTimeline(m.tenant.leaseStart, m.tenant.leaseEnd);
+      if (!tl) return '';
+      const showBtn = isCommittee();
+      return `
+        <div class="${compact ? 'mt-2 pt-2 border-t border-indigo-100/80' : 'mt-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80'} space-y-1.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${tl.badgeClass}">
+              <i data-lucide="clock" class="w-3 h-3 shrink-0"></i>${escapeHtml(tl.label)}
+            </span>
+            ${showBtn ? `
+              <button type="button" onclick="event.stopPropagation(); openLeaseReminderModal('${m.id}')"
+                class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-lg border ${tl.daysLeft <= 30 ? 'border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800' : 'border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900'} transition"
+                title="Send agreement renewal reminder to flat owner">
+                <i data-lucide="bell-ring" class="w-3 h-3 shrink-0"></i> Remind Owner
+              </button>
+            ` : ''}
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden" title="Agreement timeline progress: ${tl.pct}%">
+            <div class="h-full rounded-full transition-all duration-300 ${tl.barClass}" style="width: ${tl.pct}%"></div>
+          </div>
+          ${!compact ? `
+            <div class="flex items-center justify-between text-[10px] text-slate-500">
+              <span>${m.tenant.leaseStart ? formatDateReadable(m.tenant.leaseStart) : 'Start —'}</span>
+              <span class="font-medium">${tl.pct}% elapsed</span>
+              <span>${formatDateReadable(m.tenant.leaseEnd)}</span>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function buildLeaseReminderMessage(m) {
+      const tn = m.tenant || {};
+      const tl = getLeaseTimeline(tn.leaseStart, tn.leaseEnd);
+      const statusLine = tl
+        ? (tl.daysLeft < 0
+            ? `has already EXPIRED ${Math.abs(tl.daysLeft)} day(s) ago (on ${formatDateReadable(tn.leaseEnd)})`
+            : `is expiring in ${tl.daysLeft} day(s) (on ${formatDateReadable(tn.leaseEnd)})`)
+        : `is ending on ${formatDateReadable(tn.leaseEnd)}`;
+      return `Dear ${m.name} (Owner — Flat ${m.flat}),\n\nThis is a reminder from the ${state.societyName} Managing Committee that the Leave & License agreement for your tenant ${tn.name || 'Tenant'} ${statusLine}.\n\nKindly submit the renewed Leave & License Agreement copy and updated Police Verification to the society office at the earliest.\n\nIf the tenant has vacated, please inform the committee so we can update the society records.\n\nThank you,\nManaging Committee — ${state.societyName}`;
+    }
+
+    function triggerLeaseReminderChannel(memberId, channel) {
+      const m = state.members.find(x => x.id === memberId);
+      if (!m || !m.tenant) return;
+      const msg = buildLeaseReminderMessage(m);
+      const ownerPhone = String(m.phone || '').replace(/\D/g, '').slice(-10);
+      if (channel === 'WhatsApp') {
+        if (!ownerPhone) { showToast('No mobile number saved for the flat owner.', 'error'); return; }
+        window.open(`https://wa.me/91${ownerPhone}?text=${encodeURIComponent(msg)}`, '_blank');
+      } else if (channel === 'Email') {
+        if (!m.email) { showToast('No email address saved for the flat owner.', 'error'); return; }
+        const subject = `${state.societyName} — Lease Agreement Reminder (Flat ${m.flat})`;
+        window.open(`mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(msg)}`, '_blank');
+      } else if (channel === 'SMS') {
+        if (!ownerPhone) { showToast('No mobile number saved for the flat owner.', 'error'); return; }
+        window.open(`sms:+91${ownerPhone}?body=${encodeURIComponent(msg)}`, '_blank');
+      } else if (channel === 'Copy') {
+        if (navigator.clipboard) navigator.clipboard.writeText(msg).catch(() => {});
+      }
+      const rec = {
+        id: 'rem_lease_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+        memberId: m.id,
+        flat: m.flat,
+        memberName: m.name,
+        phone: m.phone || '',
+        email: m.email || '',
+        amount: 0,
+        monthsPending: 0,
+        channel: `Lease Reminder (${channel})`,
+        sentBy: currentUser ? `${currentUser.name} (${currentUser.designation || 'Admin'})` : 'Admin',
+        timestamp: getNowReadable(),
+        date: getTodayISO()
+      };
+      state.remindersLog = state.remindersLog || [];
+      state.remindersLog.unshift(rec);
+      saveState();
+      saveReminderToSubcollection(rec);
+      showToast(`Agreement reminder (${channel}) logged for Owner of Flat ${m.flat}!`, 'success');
+    }
+
+    function openLeaseReminderModal(memberId) {
+      const m = state.members.find(x => x.id === memberId);
+      if (!m || !m.tenant) return;
+      const tl = getLeaseTimeline(m.tenant.leaseStart, m.tenant.leaseEnd);
+      const msg = buildLeaseReminderMessage(m);
+      openModal(`
+        <div class="p-6 space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-lg font-bold text-slate-900">Send Agreement Reminder to Owner</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Flat <strong>${escapeHtml(m.flat)}</strong> • Owner: <strong>${escapeHtml(m.name)}</strong> (${escapeHtml(formatPhone(m.phone))})</p>
+              ${tl ? `<span class="inline-flex items-center gap-1 mt-1.5 text-[11px] font-bold px-2 py-0.5 rounded-full border ${tl.badgeClass}"><i data-lucide="clock" class="w-3 h-3"></i>${escapeHtml(tl.label)}</span>` : ''}
+            </div>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700 whitespace-pre-line leading-relaxed max-h-48 overflow-y-auto">${escapeHtml(msg)}</div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button onclick="triggerLeaseReminderChannel('${m.id}', 'WhatsApp')" class="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+              <i data-lucide="message-circle" class="w-4 h-4"></i> WhatsApp Owner
+            </button>
+            <button onclick="triggerLeaseReminderChannel('${m.id}', 'Email')" class="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition">
+              <i data-lucide="mail" class="w-4 h-4"></i> Email Owner
+            </button>
+            <button onclick="triggerLeaseReminderChannel('${m.id}', 'SMS')" class="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold transition">
+              <i data-lucide="smartphone" class="w-4 h-4"></i> SMS Owner
+            </button>
+            <button onclick="triggerLeaseReminderChannel('${m.id}', 'Copy')" class="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition">
+              <i data-lucide="copy" class="w-4 h-4"></i> Copy Message
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-400">Logged automatically in your Realtime Database Reminders Log.</p>
+        </div>
+      `);
+    }
+
     function getFloorForMember(m) {
       if (!m) return null;
       const flatStr = String(m.flat || '').trim();
@@ -2712,6 +2888,7 @@
                       ${isCommittee() ? `<span class="px-1.5 py-0.5 rounded font-semibold ${m.tenant.policeVerified ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">${m.tenant.policeVerified ? 'Verified' : 'Unverified'}</span>` : ''}
                     </div>
                     ${isCommittee() ? `<p class="text-indigo-700 mt-0.5">${escapeHtml(formatPhone(m.tenant.phone))} • Ends ${formatDateReadable(m.tenant.leaseEnd)}</p>` : ''}
+                    ${renderLeaseTimelineHTML(m, true)}
                   </div>
                 ` : ''}
               </div>
@@ -2798,6 +2975,7 @@
                             <i data-lucide="calendar-range" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
                             Agreement: ${tn.leaseStart ? formatDateReadable(tn.leaseStart) : '—'} to ${tn.leaseEnd ? formatDateReadable(tn.leaseEnd) : '—'}
                           </p>
+                          ${renderLeaseTimelineHTML(m, false)}
                         </div>
 
                         <div class="mt-3">
@@ -4929,6 +5107,7 @@
               </div>
               <p class="text-slate-700">Mobile: <strong>${escapeHtml(formatPhone(m.tenant.phone))}</strong> ${m.tenant.email ? `• Email: <strong>${escapeHtml(m.tenant.email)}</strong>` : ''}</p>
               <p class="text-slate-700">Agreement: <strong>${m.tenant.leaseStart ? formatDateReadable(m.tenant.leaseStart) : '—'}</strong> to <strong>${m.tenant.leaseEnd ? formatDateReadable(m.tenant.leaseEnd) : '—'}</strong></p>
+              ${renderLeaseTimelineHTML(m, false)}
               <div class="flex flex-wrap gap-1.5 pt-1">${renderVehicleChips(m.tenant.vehicles, 'No tenant vehicles registered')}</div>
             </div>
           ` : ''}
