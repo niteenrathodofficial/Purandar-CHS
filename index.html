@@ -1951,6 +1951,12 @@
       if (activeChart) { activeChart.destroy(); activeChart = null; }
 
       const main = document.getElementById('main-content');
+      // Preserve focused input & cursor position across re-renders (fixes typing one letter at a time in search bars)
+      const prevActive = document.activeElement;
+      const restoreFocusId = (prevActive && main && main.contains(prevActive) && prevActive.id && (prevActive.tagName === 'INPUT' || prevActive.tagName === 'TEXTAREA')) ? prevActive.id : null;
+      const restoreSelStart = (restoreFocusId && typeof prevActive.selectionStart === 'number') ? prevActive.selectionStart : null;
+      const restoreSelEnd = (restoreFocusId && typeof prevActive.selectionEnd === 'number') ? prevActive.selectionEnd : null;
+
       if (currentView === 'dashboard') main.innerHTML = renderDashboardHTML();
       else if (currentView === 'my-flat') main.innerHTML = renderMyFlatHTML();
       else if (currentView === 'directory') main.innerHTML = renderDirectoryHTML();
@@ -1967,6 +1973,15 @@
         initDashboardChart();
       }
       bindDynamicViewListeners();
+      if (restoreFocusId) {
+        const el = document.getElementById(restoreFocusId);
+        if (el) {
+          el.focus({ preventScroll: true });
+          if (restoreSelStart !== null && typeof el.setSelectionRange === 'function') {
+            try { el.setSelectionRange(restoreSelStart, restoreSelEnd !== null ? restoreSelEnd : restoreSelStart); } catch (_) {}
+          }
+        }
+      }
       document.getElementById('sidebar-pending-badge').textContent = getSocietyStats().pendingFlatsCount;
     }
 
