@@ -1737,14 +1737,13 @@
       document.getElementById('modal-overlay').classList.add('hidden');
     }
 
-    let modalMouseDownOnOverlay = false;
-    const modalOverlayEl = document.getElementById('modal-overlay');
-    modalOverlayEl.addEventListener('mousedown', (e) => {
-      modalMouseDownOnOverlay = (e.target.id === 'modal-overlay');
-    });
-    modalOverlayEl.addEventListener('click', (e) => {
-      if (e.target.id === 'modal-overlay' && modalMouseDownOnOverlay) closeModal();
-      modalMouseDownOnOverlay = false;
+    // Prevent accidental modal closing when selecting/dragging text or misclicking outside.
+    // Modals close strictly via X button, Cancel button, or Escape key.
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const ov = document.getElementById('modal-overlay');
+        if (ov && !ov.classList.contains('hidden')) closeModal();
+      }
     });
 
     function getSocietyStats() {
