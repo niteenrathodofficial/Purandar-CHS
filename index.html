@@ -2213,7 +2213,11 @@
       if (!currentUser) return;
       const stats = getSocietyStats();
       document.getElementById('sidebar-society-name').textContent = state.societyName;
-      document.getElementById('sidebar-avatar').textContent = getInitials(currentUser.name);
+      const sbAv = document.getElementById('sidebar-avatar');
+      if (sbAv) {
+        if (currentUser.profilePhoto) sbAv.innerHTML = `<img src="${currentUser.profilePhoto}" alt="${escapeHtml(currentUser.name)}" class="w-full h-full rounded-full object-cover" />`;
+        else sbAv.textContent = getInitials(currentUser.name);
+      }
       document.getElementById('sidebar-user-name').textContent = currentUser.name;
       document.getElementById('sidebar-user-meta').textContent = `${currentUser.flat} • ${currentUser.designation}`;
       document.getElementById('sidebar-role-subtitle').textContent = isAdmin() ? t('adminPortal') : (isTenant() ? t('tenantPortal') : t('ownerPortal'));
@@ -2330,7 +2334,10 @@
       const umeta = document.getElementById('drawer-user-meta');
       if (socName) socName.textContent = state.societyName;
       if (roleSub) roleSub.textContent = isAdmin() ? t('adminPortal') : (isTenant() ? t('tenantPortal') : t('ownerPortal'));
-      if (av) av.textContent = getInitials(currentUser.name);
+      if (av) {
+        if (currentUser.profilePhoto) av.innerHTML = `<img src="${currentUser.profilePhoto}" alt="${escapeHtml(currentUser.name)}" class="w-full h-full rounded-full object-cover" />`;
+        else av.textContent = getInitials(currentUser.name);
+      }
       if (uname) uname.textContent = currentUser.name;
       if (umeta) umeta.textContent = `${currentUser.flat} • ${currentUser.designation}`;
 
@@ -3000,13 +3007,26 @@
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
               <div class="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-100">
                 <div class="flex items-center gap-3.5">
-                  <div class="w-14 h-14 rounded-2xl bg-brand-700 text-white font-bold text-lg flex items-center justify-center">${getInitials(m.name)}</div>
+                  <div class="relative shrink-0 group">
+                    ${m.profilePhoto
+                      ? `<img src="${m.profilePhoto}" alt="${escapeHtml(m.name)}" class="w-16 h-16 rounded-2xl object-cover border-2 border-brand-200 shadow-sm" />`
+                      : `<div class="w-16 h-16 rounded-2xl bg-brand-700 text-white font-bold text-xl flex items-center justify-center shadow-sm">${getInitials(m.name)}</div>`
+                    }
+                    <button type="button" onclick="triggerProfilePhotoUpload('${m.id}')" title="Upload / Change Profile Picture" aria-label="Change Profile Picture" class="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-white border border-slate-300 shadow flex items-center justify-center text-slate-700 hover:bg-brand-50 hover:text-brand-700 transition">
+                      <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
                   <div>
                     <h3 class="text-xl font-bold text-slate-900">${escapeHtml(m.name)}</h3>
                     <div class="flex flex-wrap items-center gap-2 mt-1">
                       <span class="text-xs font-semibold text-slate-600">Flat ${escapeHtml(m.flat)} (Wing ${escapeHtml(m.wing)})</span>
                       ${getOccupancyBadge(m.occupancy)}
-                      <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">${escapeHtml(m.designation)}</span>
+                      ${(() => {
+                        const commDesig = getCommitteeDesignationForMember(m);
+                        return commDesig
+                          ? `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-300"><i data-lucide="shield" class="w-3 h-3"></i> Committee • ${escapeHtml(commDesig)}</span>`
+                          : `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">${escapeHtml(m.designation || 'Member')}</span>`;
+                      })()}
                     </div>
                   </div>
                 </div>
@@ -3035,7 +3055,7 @@
                 </div>
                 <div>
                   <p class="text-xs text-slate-400 font-medium uppercase tracking-wider">Family Members</p>
-                  <p class="font-semibold text-slate-900 mt-0.5">${m.occupancy === 'Rented' && m.tenant ? m.tenant.familyCount + ' (Tenant family)' : m.familyCount}</p>
+                  <p class="font-semibold text-slate-900 mt-0.5">${(Array.isArray(m.familyMembers) && m.familyMembers.length) ? `${m.familyMembers.length} added` : (m.occupancy === 'Rented' && m.tenant ? m.tenant.familyCount + ' (Tenant family)' : (m.familyCount || 0))}</p>
                 </div>
                 <div>
                   <p class="text-xs text-slate-400 font-medium uppercase tracking-wider">Emergency Contact</p>
@@ -3069,6 +3089,48 @@
                 </div>
               </div>
             ` : ''}
+            <!-- Family Members Card -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sm:p-6">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+                <div>
+                  <h4 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <i data-lucide="users" class="w-4 h-4 text-brand-700"></i>
+                    Family Members (${(m.familyMembers || []).length})
+                  </h4>
+                  <p class="text-[11px] text-slate-500 mt-0.5">Name, gender, age, relation &amp; contact number</p>
+                </div>
+                <button type="button" onclick="openFamilyMemberModal('${m.id}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold transition">
+                  <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> Add Family Member
+                </button>
+              </div>
+              ${(m.familyMembers && m.familyMembers.length) ? `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  ${m.familyMembers.map((fm, idx) => `
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-start justify-between gap-2 text-xs">
+                      <div class="flex items-start gap-2.5 min-w-0">
+                        <div class="w-8 h-8 rounded-full bg-teal-100 text-teal-800 font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">${getInitials(fm.name || 'F')}</div>
+                        <div class="min-w-0 space-y-0.5">
+                          <div class="flex flex-wrap items-center gap-1.5">
+                            <p class="font-bold text-slate-900 truncate">${escapeHtml(fm.name)}</p>
+                            <span class="px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 border border-brand-200 text-[10px] font-semibold">${escapeHtml(fm.relation || 'Family')}</span>
+                          </div>
+                          <p class="text-[11px] text-slate-600">${escapeHtml(fm.gender || '—')}${fm.age ? ` • ${escapeHtml(String(fm.age))} yrs` : ''}</p>
+                          ${fm.phone ? `<a href="tel:${escapeHtml(fm.phone)}" class="inline-flex items-center gap-1 text-[11px] font-medium text-brand-700 hover:underline"><i data-lucide="phone" class="w-3 h-3"></i>${escapeHtml(formatPhone(fm.phone))}</a>` : `<p class="text-[10px] text-slate-400">No contact added</p>`}
+                        </div>
+                      </div>
+                      <div class="flex flex-col gap-1 shrink-0">
+                        <button type="button" onclick="openFamilyMemberModal('${m.id}', ${idx})" title="Edit" class="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-brand-700 hover:border-brand-300"><i data-lucide="pencil" class="w-3 h-3"></i></button>
+                        <button type="button" onclick="deleteFamilyMember('${m.id}', ${idx})" title="Remove" class="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-300"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : `
+                <div class="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-center text-xs text-slate-500">
+                  No family members added yet. Tap <strong>Add Family Member</strong> to add details.
+                </div>
+              `}
+            </div>
           </div>
 
           <!-- Right: Maintenance Status & Payment History -->
@@ -5807,6 +5869,167 @@
       `);
     }
 
+    let pendingPhotoMemberId = null;
+
+    function triggerProfilePhotoUpload(memberId) {
+      pendingPhotoMemberId = memberId || (currentUser && currentUser.id);
+      let inp = document.getElementById('profile-photo-file-input');
+      if (!inp) {
+        inp = document.createElement('input');
+        inp.type = 'file';
+        inp.accept = 'image/*';
+        inp.id = 'profile-photo-file-input';
+        inp.className = 'hidden';
+        inp.addEventListener('change', handleProfilePhotoSelected);
+        document.body.appendChild(inp);
+      }
+      inp.value = '';
+      inp.click();
+    }
+
+    function handleProfilePhotoSelected(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const m = state.members.find(x => x.id === pendingPhotoMemberId) || state.members.find(x => currentUser && x.id === currentUser.id);
+      if (!m) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const size = 160;
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          // Center-crop square
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+          m.profilePhoto = dataUrl;
+          if (currentUser && currentUser.id === m.id) {
+            currentUser = { ...currentUser, profilePhoto: dataUrl };
+          }
+          saveState();
+          updateShellUserUI();
+          renderView();
+          const modalOpen = !document.getElementById('modal-overlay').classList.contains('hidden');
+          if (modalOpen && document.getElementById('pf-email')) openEditPersonalModal();
+          showToast('Profile picture updated!', 'success');
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function removeProfilePhoto(memberId) {
+      const m = state.members.find(x => x.id === memberId) || state.members.find(x => currentUser && x.id === currentUser.id);
+      if (!m) return;
+      m.profilePhoto = '';
+      if (currentUser && currentUser.id === m.id) currentUser.profilePhoto = '';
+      saveState();
+      updateShellUserUI();
+      renderView();
+      if (document.getElementById('pf-email')) openEditPersonalModal();
+      showToast('Profile picture removed', 'info');
+    }
+
+    function openFamilyMemberModal(memberId, editIndex = null) {
+      const m = state.members.find(x => x.id === memberId);
+      if (!m) return;
+      const list = Array.isArray(m.familyMembers) ? m.familyMembers : [];
+      const isEdit = editIndex !== null && list[editIndex];
+      const fm = isEdit ? list[editIndex] : { name: '', gender: 'Male', age: '', relation: 'Spouse', phone: '' };
+      const relations = ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Grandparent', 'Other'];
+      openModal(`
+        <form onsubmit="saveFamilyMember(event, '${m.id}', ${isEdit ? editIndex : 'null'})" class="p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-lg font-bold text-slate-900">${isEdit ? 'Edit Family Member' : 'Add Family Member'}</h3>
+              <p class="text-xs text-slate-500">Flat ${escapeHtml(m.flat)} • ${escapeHtml(m.name)}</p>
+            </div>
+            <button type="button" onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Full Name *</label>
+            <input id="fm-name" type="text" required value="${escapeHtml(fm.name || '')}" placeholder="Enter full name" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Relation *</label>
+              <select id="fm-relation" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-brand-500">
+                ${relations.map(r => `<option value="${r}" ${fm.relation === r ? 'selected' : ''}>${r}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Gender *</label>
+              <select id="fm-gender" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-brand-500">
+                <option value="Male" ${fm.gender === 'Male' ? 'selected' : ''}>Male</option>
+                <option value="Female" ${fm.gender === 'Female' ? 'selected' : ''}>Female</option>
+                <option value="Other" ${fm.gender === 'Other' ? 'selected' : ''}>Other</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Age (Years)</label>
+              <input id="fm-age" type="number" min="0" max="120" value="${escapeHtml(fm.age !== undefined && fm.age !== null ? String(fm.age) : '')}" placeholder="e.g. 28" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-brand-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Contact Number</label>
+              <input id="fm-phone" type="tel" value="${escapeHtml(fm.phone || '')}" placeholder="10-digit mobile" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-brand-500" />
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl text-sm font-medium border border-slate-200 hover:bg-slate-50">Cancel</button>
+            <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-brand-700 hover:bg-brand-800 text-white">${isEdit ? 'Save Changes' : 'Add Member'}</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function saveFamilyMember(e, memberId, editIndex = null) {
+      e.preventDefault();
+      const m = state.members.find(x => x.id === memberId);
+      if (!m) return;
+      const entry = {
+        name: document.getElementById('fm-name').value.trim(),
+        relation: document.getElementById('fm-relation').value,
+        gender: document.getElementById('fm-gender').value,
+        age: document.getElementById('fm-age').value.trim(),
+        phone: document.getElementById('fm-phone').value.trim()
+      };
+      if (!entry.name) return;
+      m.familyMembers = Array.isArray(m.familyMembers) ? m.familyMembers : [];
+      if (editIndex !== null && m.familyMembers[editIndex]) {
+        m.familyMembers[editIndex] = entry;
+      } else {
+        m.familyMembers.push(entry);
+      }
+      m.familyCount = m.familyMembers.length;
+      if (currentUser && currentUser.id === m.id) {
+        currentUser = { ...m, userType: m.role === 'committee' ? 'admin' : 'owner' };
+      }
+      saveState();
+      closeModal();
+      renderView();
+      showToast(editIndex !== null ? 'Family member updated!' : 'Family member added!', 'success');
+    }
+
+    function deleteFamilyMember(memberId, index) {
+      const m = state.members.find(x => x.id === memberId);
+      if (!m || !Array.isArray(m.familyMembers) || !m.familyMembers[index]) return;
+      const removed = m.familyMembers.splice(index, 1)[0];
+      m.familyCount = m.familyMembers.length;
+      if (currentUser && currentUser.id === m.id) {
+        currentUser = { ...m, userType: m.role === 'committee' ? 'admin' : 'owner' };
+      }
+      saveState();
+      renderView();
+      showToast(`Removed ${removed.name || 'family member'}`, 'info');
+    }
+
     function openEditPersonalModal() {
       const m = currentUser;
       openModal(`
@@ -5814,6 +6037,20 @@
           <div class="flex items-center justify-between">
             <h3 class="text-lg font-bold text-slate-900">Edit Personal Details</h3>
             <button type="button" onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+            ${m.profilePhoto
+              ? `<img src="${m.profilePhoto}" alt="${escapeHtml(m.name)}" class="w-12 h-12 rounded-xl object-cover border border-brand-200 shrink-0" />`
+              : `<div class="w-12 h-12 rounded-xl bg-brand-700 text-white font-bold flex items-center justify-center shrink-0">${getInitials(m.name)}</div>`
+            }
+            <div class="flex-1 min-w-0">
+              <p class="text-xs font-bold text-slate-800">Profile Picture</p>
+              <p class="text-[11px] text-slate-500">Auto-compressed for fast mobile sync</p>
+              <div class="flex flex-wrap gap-2 mt-1.5">
+                <button type="button" onclick="triggerProfilePhotoUpload('${m.id}')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-[11px] font-semibold text-slate-700">${m.profilePhoto ? 'Change Photo' : 'Upload Photo'}</button>
+                ${m.profilePhoto ? `<button type="button" onclick="removeProfilePhoto('${m.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 hover:bg-rose-100 text-[11px] font-semibold text-rose-700">Remove</button>` : ''}
+              </div>
+            </div>
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">Email Address</label>
@@ -6003,6 +6240,20 @@
               <p class="text-slate-700">Agreement: <strong>${m.tenant.leaseStart ? formatDateReadable(m.tenant.leaseStart) : '—'}</strong> to <strong>${m.tenant.leaseEnd ? formatDateReadable(m.tenant.leaseEnd) : '—'}</strong></p>
               ${renderLeaseTimelineHTML(m, false)}
               <div class="flex flex-wrap gap-1.5 pt-1">${renderVehicleChips(m.tenant.vehicles, 'No tenant vehicles registered')}</div>
+            </div>
+          ` : ''}
+
+          ${(m.familyMembers && m.familyMembers.length) ? `
+            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5 text-xs">
+              <p class="text-[10px] uppercase font-bold tracking-wider text-slate-500 flex items-center gap-1.5"><i data-lucide="users" class="w-3.5 h-3.5 text-brand-700"></i> Family Members (${m.familyMembers.length})</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                ${m.familyMembers.map(fm => `
+                  <div class="bg-white rounded-xl border border-slate-200 px-3 py-2">
+                    <p class="font-bold text-slate-900">${escapeHtml(fm.name)} <span class="text-[10px] font-semibold text-brand-700">(${escapeHtml(fm.relation || 'Family')})</span></p>
+                    <p class="text-[11px] text-slate-600">${escapeHtml(fm.gender || '—')}${fm.age ? ` • ${escapeHtml(String(fm.age))} yrs` : ''}${fm.phone ? ` • ${escapeHtml(formatPhone(fm.phone))}` : ''}</p>
+                  </div>
+                `).join('')}
+              </div>
             </div>
           ` : ''}
 
