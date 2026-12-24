@@ -2668,16 +2668,23 @@
 
         <!-- Chart + Pending Attention List -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
-            <div class="flex items-center justify-between mb-3">
+          <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div>
-                <h3 class="text-sm font-bold text-slate-900">Wing-Wise Maintenance Status</h3>
-                <p class="text-xs text-slate-500">Collected vs. pending amount (₹)</p>
+                <h3 class="text-sm font-bold text-slate-900">Maintenance Overview</h3>
+                <p id="dash-chart-subtitle" class="text-xs text-slate-500">Floor-wise &amp; Owner / Tenant breakdown (A Wing)</p>
+              </div>
+              <div class="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200/80 self-start sm:self-auto gap-0.5">
+                <button type="button" data-dashmode="floor-groups" onclick="setDashboardChartMode('floor-groups')" class="dash-mode-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold transition">Floors (1–24)</button>
+                <button type="button" data-dashmode="owner-tenant" onclick="setDashboardChartMode('owner-tenant')" class="dash-mode-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold transition">Owner / Tenant</button>
+                <button type="button" data-dashmode="all-floors" onclick="setDashboardChartMode('all-floors')" class="dash-mode-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold transition">All 24</button>
               </div>
             </div>
+            <div id="dash-owner-tenant-summary" class="grid grid-cols-2 gap-2.5"></div>
             <div class="relative h-64">
               <canvas id="wing-chart"></canvas>
             </div>
+            <div id="dash-floor-pills" class="flex flex-wrap gap-1.5 pt-1"></div>
           </div>
 
           <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 flex flex-col">
@@ -2764,36 +2771,151 @@
       `;
     }
 
+    let dashboardChartMode = 'floor-groups'; // 'floor-groups' | 'owner-tenant' | 'all-floors'
+
+    function setDashboardChartMode(mode) {
+      dashboardChartMode = mode;
+      initDashboardChart();
+    }
+
+    function openFloorInDirectory(floorNum) {
+      dirFilterFloor = String(floorNum);
+      dirFilterOccupancy = 'All';
+      currentView = 'directory';
+      renderView();
+      window.scrollTo(0, 0);
+    }
+
     function initDashboardChart() {
       const canvas = document.getElementById('wing-chart');
       if (!canvas || !window.Chart) return;
-      const wings = [...new Set(state.members.map(m => m.wing))].sort();
-      const collected = wings.map(w => {
-        const ms = state.members.filter(m => m.wing === w);
-        return ms.reduce((acc, m) => acc + (m.payments || []).filter(p => p.month === 'Dec 2026').reduce((a, b) => a + b.amount, 0), 0);
+      if (activeChart) { activeChart.destroy(); activeChart = null; }
+
+      // Update active toggle pill
+      document.querySelectorAll('.dash-mode-btn').forEach(btn => {
+        const active = btn.dataset.dashmode === dashboardChartMode;
+        btn.className = `dash-mode-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${active ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`;
       });
-      const pending = wings.map(w => {
-        return state.members.filter(m => m.wing === w).reduce((acc, m) => acc + (m.maintenance.pending || 0), 0);
-      });
+
+      const subEl = document.getElementById('dash-chart-subtitle');
+      const sumEl = document.getElementById('dash-owner-tenant-summary');
+      const pillsEl = document.getElementById('dash-floor-pills');
+
+      const curMonthLabel = new Date().toLocaleString('en-IN', { month: 'short', year: 'numeric' });
+      const getCollectedForGroup = (list) => list.reduce((acc, m) => acc + (m.payments || []).reduce((a, b) => a + (Number(b.amount) || 0), 0), 0);
+      const getPendingForGroup = (list) => list.reduce((acc, m) => acc + (Number(m.maintenance && m.maintenance.pending) || 0), 0);
+      const getAdvanceForGroup = (list) => list.reduce((acc, m) => acc + (Number(m.maintenance && m.maintenance.advanceBalance) || 0), 0);
+
+      // Compact Owner vs Tenant summary strip (always visible & super easy to understand)
+      const owners = state.members.filter(m => m.occupancy !== 'Rented');
+      const tenants = state.members.filter(m => m.occupancy === 'Rented');
+      const oDueFlats = owners.filter(m => (m.maintenance.pending || 0) > 0).length;
+      const tDueFlats = tenants.filter(m => (m.maintenance.pending || 0) > 0).length;
+      const oPending = getPendingForGroup(owners);
+      const tPending = getPendingForGroup(tenants);
+      const oAdv = getAdvanceForGroup(owners);
+      const tAdv = getAdvanceForGroup(tenants);
+
+      if (sumEl) {
+        sumEl.innerHTML = `
+          <div class="rounded-xl bg-teal-50/70 border border-teal-200/80 px-3 py-2 text-xs">
+            <div class="flex items-center justify-between gap-1">
+              <span class="font-bold text-teal-900">Owners / Others</span>
+              <span class="text-[10px] font-semibold text-teal-700">${owners.length} flats • ₹${Number(state.monthlyRate) || 200}/mo</span>
+            </div>
+            <p class="mt-1 text-[11px] text-slate-700">Due: <strong class="${oPending > 0 ? 'text-rose-600' : 'text-emerald-700'}">${formatINR(oPending)}</strong> (${oDueFlats})${oAdv > 0 ? ` • Adv: <strong class="text-sky-700">${formatINR(oAdv)}</strong>` : ''}</p>
+          </div>
+          <div class="rounded-xl bg-indigo-50/70 border border-indigo-200/80 px-3 py-2 text-xs">
+            <div class="flex items-center justify-between gap-1">
+              <span class="font-bold text-indigo-900">Tenants / Rented</span>
+              <span class="text-[10px] font-semibold text-indigo-700">${tenants.length} flats • ₹${Number(state.tenantMonthlyRate) || 300}/mo</span>
+            </div>
+            <p class="mt-1 text-[11px] text-slate-700">Due: <strong class="${tPending > 0 ? 'text-rose-600' : 'text-emerald-700'}">${formatINR(tPending)}</strong> (${tDueFlats})${tAdv > 0 ? ` • Adv: <strong class="text-sky-700">${formatINR(tAdv)}</strong>` : ''}</p>
+          </div>
+        `;
+      }
+
+      // Clickable floor pills highlighting floors with pending dues
+      if (pillsEl) {
+        const floorsWithDue = [];
+        for (let fl = 1; fl <= BUILDING_FLOORS; fl++) {
+          const fm = state.members.filter(m => getFloorForMember(m) === fl);
+          const fp = getPendingForGroup(fm);
+          if (fp > 0) floorsWithDue.push({ fl, fp, cnt: fm.filter(m => (m.maintenance.pending || 0) > 0).length });
+        }
+        pillsEl.innerHTML = floorsWithDue.length
+          ? `<span class="text-[10px] font-bold uppercase tracking-wide text-slate-400 self-center mr-1">Floors Due:</span>` +
+            floorsWithDue.map(f => `<button type="button" onclick="openFloorInDirectory(${f.fl})" class="px-2 py-0.5 rounded-full bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[10px] font-semibold text-rose-700 transition">F${f.fl}: ${formatINR(f.fp)} (${f.cnt})</button>`).join('')
+          : `<span class="text-[11px] font-semibold text-emerald-700">All 24 floors are fully settled!</span>`;
+      }
+
+      let labels = [];
+      let datasets = [];
+
+      if (dashboardChartMode === 'owner-tenant') {
+        if (subEl) subEl.textContent = 'Collected vs Pending vs Advance — Owner vs Tenant (₹)';
+        labels = [`Owners (${owners.length})`, `Tenants / Rented (${tenants.length})`];
+        datasets = [
+          { label: 'Collected (₹)', data: [getCollectedForGroup(owners), getCollectedForGroup(tenants)], backgroundColor: '#0f766e', borderRadius: 8, maxBarThickness: 44 },
+          { label: 'Pending Dues (₹)', data: [oPending, tPending], backgroundColor: '#f43f5e', borderRadius: 8, maxBarThickness: 44 },
+          { label: 'Advance Credit (₹)', data: [oAdv, tAdv], backgroundColor: '#0284c7', borderRadius: 8, maxBarThickness: 44 }
+        ];
+      } else if (dashboardChartMode === 'all-floors') {
+        if (subEl) subEl.textContent = 'Floor-by-floor pending dues & advance credit (F1 to F24)';
+        for (let fl = 1; fl <= BUILDING_FLOORS; fl++) labels.push(`F${fl}`);
+        const flPending = [];
+        const flCollected = [];
+        for (let fl = 1; fl <= BUILDING_FLOORS; fl++) {
+          const fm = state.members.filter(m => getFloorForMember(m) === fl);
+          flPending.push(getPendingForGroup(fm));
+          flCollected.push(getCollectedForGroup(fm));
+        }
+        datasets = [
+          { label: 'Collected (₹)', data: flCollected, backgroundColor: '#0f766e', borderRadius: 4 },
+          { label: 'Pending Dues (₹)', data: flPending, backgroundColor: '#f43f5e', borderRadius: 4 }
+        ];
+      } else {
+        if (subEl) subEl.textContent = 'Grouped floor-wise maintenance status (A Wing • 24 Floors)';
+        const groups = [
+          { label: 'F1–F4', min: 1, max: 4 },
+          { label: 'F5–F8', min: 5, max: 8 },
+          { label: 'F9–F12', min: 9, max: 12 },
+          { label: 'F13–F16', min: 13, max: 16 },
+          { label: 'F17–F20', min: 17, max: 20 },
+          { label: 'F21–F24', min: 21, max: 24 }
+        ];
+        labels = groups.map(g => g.label);
+        const grpCollected = groups.map(g => getCollectedForGroup(state.members.filter(m => { const fl = getFloorForMember(m); return fl >= g.min && fl <= g.max; })));
+        const grpPending = groups.map(g => getPendingForGroup(state.members.filter(m => { const fl = getFloorForMember(m); return fl >= g.min && fl <= g.max; })));
+        const grpAdvance = groups.map(g => getAdvanceForGroup(state.members.filter(m => { const fl = getFloorForMember(m); return fl >= g.min && fl <= g.max; })));
+        datasets = [
+          { label: 'Collected (₹)', data: grpCollected, backgroundColor: '#0f766e', borderRadius: 6, maxBarThickness: 28 },
+          { label: 'Pending Dues (₹)', data: grpPending, backgroundColor: '#f43f5e', borderRadius: 6, maxBarThickness: 28 },
+          { label: 'Advance (₹)', data: grpAdvance, backgroundColor: '#0284c7', borderRadius: 6, maxBarThickness: 28 }
+        ];
+      }
+
       activeChart = new Chart(canvas.getContext('2d'), {
         type: 'bar',
-        data: {
-          labels: wings.map(w => `Wing ${w}`),
-          datasets: [
-            { label: 'Dec Collected (₹)', data: collected, backgroundColor: '#0f766e', borderRadius: 8, maxBarThickness: 48 },
-            { label: 'Pending Dues (₹)', data: pending, backgroundColor: '#f43f5e', borderRadius: 8, maxBarThickness: 48 }
-          ]
-        },
+        data: { labels, datasets },
         options: {
           responsive: true,
           maintainAspectRatio: false,
           plugins: {
-            legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 12 } } }
+            legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ₹${Number(ctx.parsed.y || 0).toLocaleString('en-IN')}`
+              }
+            }
           },
           scales: {
+            x: {
+              ticks: { font: { size: dashboardChartMode === 'all-floors' ? 9 : 11 }, maxRotation: 0 }
+            },
             y: {
               beginAtZero: true,
-              ticks: { callback: v => '₹' + Number(v).toLocaleString('en-IN') }
+              ticks: { font: { size: 10 }, callback: v => '₹' + Number(v).toLocaleString('en-IN') }
             }
           }
         }
