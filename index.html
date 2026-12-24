@@ -723,6 +723,7 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed.members)) parsed.members = deduplicateMemberIds(parsed.members).members;
           if (!Array.isArray(parsed.rules) || !parsed.rules.length) parsed.rules = defaults.rules;
           if (!Array.isArray(parsed.gallery) || !parsed.gallery.length) parsed.gallery = defaults.gallery;
           if (!parsed.societyName || parsed.societyName === 'Surya Residency CHS') parsed.societyName = 'Purandar CHS';
@@ -839,6 +840,39 @@
       return clone;
     }
 
+    function makeUniqueMemberId(flatNo, existingList) {
+      const slug = String(flatNo || 'x').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'x';
+      const used = new Set((existingList || []).map(x => x && x.id).filter(Boolean));
+      const base = 'flat_' + slug;
+      if (!used.has(base)) return base;
+      let n = 2;
+      while (used.has(`${base}_${n}`)) n++;
+      return `${base}_${n}`;
+    }
+
+    // Repairs any duplicate or missing member IDs created by rapid Excel imports (fixes Edit/Details opening wrong flat!)
+    function deduplicateMemberIds(members) {
+      if (!Array.isArray(members)) return { members: [], repaired: 0 };
+      const used = new Set();
+      let repaired = 0;
+      const fixed = members.map(m => {
+        if (!m) return m;
+        let id = m.id ? String(m.id).trim() : '';
+        if (!id || used.has(id)) {
+          const slug = String(m.flat || 'x').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'x';
+          let cand = 'flat_' + slug;
+          let n = 2;
+          while (used.has(cand)) { cand = `flat_${slug}_${n}`; n++; }
+          repaired++;
+          id = cand;
+          m = { ...m, id };
+        }
+        used.add(id);
+        return m;
+      });
+      return { members: fixed, repaired };
+    }
+
     function hydrateStateFromFirestore(remote) {
       const defaults = getDefaultState();
       const merged = {
@@ -851,7 +885,7 @@
           ownerPermissions: { ...defaults.config.ownerPermissions, ...((remote.config && remote.config.ownerPermissions) || {}) },
           tenantPermissions: { ...defaults.config.tenantPermissions, ...((remote.config && remote.config.tenantPermissions) || {}) }
         },
-        members: Array.isArray(remote.members) ? remote.members : defaults.members,
+        members: Array.isArray(remote.members) ? deduplicateMemberIds(remote.members).members : defaults.members,
         committeeMembers: Array.isArray(remote.committeeMembers) ? remote.committeeMembers : defaults.committeeMembers,
         updates: Array.isArray(remote.updates) ? remote.updates : defaults.updates,
         events: Array.isArray(remote.events) ? remote.events : defaults.events,
@@ -957,8 +991,15 @@
 
           isApplyingRemoteSnapshot = true;
           try {
+            const rawDupCheck = Array.isArray(remoteData && remoteData.members) ? deduplicateMemberIds(remoteData.members).repaired : 0;
             state = hydrateStateFromFirestore(remoteData);
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+            if (rawDupCheck > 0 && isCommittee()) {
+              setTimeout(() => {
+                try { saveState(); } catch (_) {}
+                console.log(`[Purandar CHS] Auto-repaired ${rawDupCheck} duplicate flat ID(s) in database.`);
+              }, 800);
+            }
             refreshCurrentUserFromState();
             const loginName = document.getElementById('login-society-name');
             if (loginName) loginName.textContent = state.societyName;
@@ -4652,7 +4693,7 @@
           } else {
             const pDate = possessionDate || getTodayISO();
             state.members.push({
-              id: 'm' + Date.now() + Math.floor(Math.random() * 1000),
+              id: makeUniqueMemberId(flat, state.members),
               flat, wing: String(r.Wing || flat.split('-')[0] || 'A').trim().toUpperCase(),
               floor: Number(r.Floor || r.floor) || getFloorForMember({ flat }) || 1, name, phone: phone.length === 10 ? phone : '9800000000',
               email: String(r.Email || '').trim(), role: 'member', designation: 'Member',
@@ -6457,7 +6498,7 @@
         showToast('Flat details updated!', 'success');
       } else {
         state.members.push({
-          id: 'm' + Date.now(),
+          id: makeUniqueMemberId(flat, state.members),
           flat: document.getElementById('mf-flat').value.trim().toUpperCase(),
           wing: document.getElementById('mf-wing').value.trim().toUpperCase(),
           floor: getFloorForMember({ flat: document.getElementById('mf-flat').value.trim().toUpperCase() }) || 1,
