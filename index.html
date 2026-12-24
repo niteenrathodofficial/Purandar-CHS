@@ -1668,7 +1668,69 @@
       refreshCurrentUserFromState();
     }
 
+    function getCurrentYM() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    function addMonthsYM(ym, count) {
+      if (!ym || !/^\d{4}-\d{2}$/.test(ym)) ym = getCurrentYM();
+      const [y, m] = ym.split('-').map(Number);
+      const dt = new Date(y, (m - 1) + Number(count || 0), 1);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    function formatYM(ym) {
+      if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return '';
+      const [y, m] = ym.split('-').map(Number);
+      return new Date(y, m - 1, 1).toLocaleString('en-IN', { month: 'short', year: 'numeric' });
+    }
+
+    function formatPeriodRange(fromYM, monthsCount) {
+      const n = Math.max(1, Number(monthsCount) || 1);
+      const start = (fromYM && /^\d{4}-\d{2}$/.test(fromYM)) ? fromYM : getCurrentYM();
+      if (n === 1) return formatYM(start);
+      const end = addMonthsYM(start, n - 1);
+      return `${formatYM(start)} – ${formatYM(end)} (${n} mos)`;
+    }
+
+    function getEffectiveMaintStatus(m) {
+      const maint = (m && m.maintenance) || {};
+      const pending = Number(maint.pending) || 0;
+      const adv = Number(maint.advanceBalance) || 0;
+      if (pending <= 0 && adv > 0) return 'Advance';
+      if (pending <= 0) return 'Paid';
+      if ((Number(maint.monthsPending) || 0) >= 2) return 'Overdue';
+      return maint.status || 'Pending';
+    }
+
+    function getMaintenancePeriodText(m) {
+      const maint = (m && m.maintenance) || {};
+      const pending = Number(maint.pending) || 0;
+      const adv = Number(maint.advanceBalance) || 0;
+      if (pending <= 0 && adv > 0 && maint.paidThrough) {
+        return `Paid till ${formatYM(maint.paidThrough)}`;
+      }
+      if (pending > 0) {
+        const mo = Math.max(1, Number(maint.monthsPending) || Math.ceil(pending / (state.monthlyRate || 1)));
+        const fromYM = addMonthsYM(getCurrentYM(), -(mo - 1));
+        return mo === 1 ? `Due: ${formatYM(getCurrentYM())}` : `Due: ${formatYM(fromYM)} – ${formatYM(getCurrentYM())} (${mo} mos)`;
+      }
+      if (maint.paidThrough) return `Covered till ${formatYM(maint.paidThrough)}`;
+      if (maint.lastPeriodLabel) return maint.lastPeriodLabel;
+      if (maint.lastPaidDate) return `Last paid: ${formatDateReadable(maint.lastPaidDate)}`;
+      return '—';
+    }
+
+    function getPaymentTypeBadge(pType) {
+      if (pType === 'Advance') return '<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold">Advance</span>';
+      if (pType === 'Overdue') return '<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">Overdue</span>';
+      if (pType === 'Partial') return '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">Partial</span>';
+      return '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">Monthly</span>';
+    }
+
     function getStatusBadge(status) {
+      if (status === 'Advance') return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200"><span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>Advance</span>`;
       if (status === 'Paid') return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>${escapeHtml(t('paid'))}</span>`;
       if (status === 'Pending') return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>${escapeHtml(t('pending'))}</span>`;
       return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>${escapeHtml(t('overdue'))}</span>`;
@@ -1961,8 +2023,10 @@
       const pendingPossession = state.members.filter(m => m.occupancy === 'Pending for Possession').length;
       const committeeCount = state.members.filter(m => !!getCommitteeDesignationForMember(m)).length;
       const totalPending = state.members.reduce((sum, m) => sum + (m.maintenance.pending || 0), 0);
+      const totalAdvance = state.members.reduce((sum, m) => sum + (Number(m.maintenance.advanceBalance) || 0), 0);
+      const advanceFlatsCount = state.members.filter(m => (m.maintenance.pending || 0) === 0 && (Number(m.maintenance.advanceBalance) || 0) > 0).length;
       const pendingFlatsCount = state.members.filter(m => (m.maintenance.pending || 0) > 0).length;
-      const overdueFlatsCount = state.members.filter(m => m.maintenance.status === 'Overdue').length;
+      const overdueFlatsCount = state.members.filter(m => getEffectiveMaintStatus(m) === 'Overdue').length;
       const paidFlatsCount = state.members.filter(m => (m.maintenance.pending || 0) === 0).length;
       const monthlyExpected = totalFlats * state.monthlyRate;
       const decCollected = state.members.reduce((sum, m) => {
@@ -1972,7 +2036,7 @@
       const policePending = state.members.filter(m => m.occupancy === 'Rented' && m.tenant && !m.tenant.policeVerified).length;
       return {
         totalFlats, ownerOccupied, rented, vacant, pendingPossession, committeeCount, totalPending,
-        pendingFlatsCount, overdueFlatsCount, paidFlatsCount,
+        pendingFlatsCount, overdueFlatsCount, paidFlatsCount, totalAdvance, advanceFlatsCount,
         monthlyExpected, decCollected, policePending
       };
     }
@@ -2876,30 +2940,44 @@
 
           <!-- Right: Maintenance Status & Payment History -->
           <div class="space-y-5">
-            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
-              <div class="flex items-center justify-between mb-2">
-                <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Maintenance Due</p>
-                ${getStatusBadge(m.maintenance.status)}
-              </div>
-              <p class="text-3xl font-extrabold ${m.maintenance.pending > 0 ? 'text-rose-600' : 'text-emerald-700'} mt-1">${formatINR(m.maintenance.pending)}</p>
-              <p class="text-xs text-slate-500 mt-1">Monthly rate: ${formatINR(state.monthlyRate)} • Last paid: ${formatDateReadable(m.maintenance.lastPaidDate)}</p>
-              ${m.maintenance.pending > 0
-                ? `<button onclick="openPayMyDuesModal()" class="mt-4 w-full py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-semibold transition flex items-center justify-center gap-2"><i data-lucide="smartphone" class="w-4 h-4"></i> Pay Now (UPI)</button>`
-                : `<div class="mt-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-medium text-center">You have no pending maintenance dues.</div>`
-              }
-            </div>
+            ${(() => {
+              const effStatus = getEffectiveMaintStatus(m);
+              const advBal = Number(m.maintenance.advanceBalance) || 0;
+              const periodText = getMaintenancePeriodText(m);
+              return `
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+                  <div class="flex items-center justify-between mb-2">
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">${m.maintenance.pending > 0 ? 'Maintenance Due' : (advBal > 0 ? 'Advance Credit' : 'Maintenance Balance')}</p>
+                    ${getStatusBadge(effStatus)}
+                  </div>
+                  <p class="text-3xl font-extrabold ${m.maintenance.pending > 0 ? 'text-rose-600' : (advBal > 0 ? 'text-sky-700' : 'text-emerald-700')} mt-1">${formatINR(m.maintenance.pending > 0 ? m.maintenance.pending : (advBal > 0 ? advBal : 0))}</p>
+                  <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-700">
+                    <i data-lucide="calendar-range" class="w-3.5 h-3.5 text-brand-700"></i>
+                    <span>${escapeHtml(periodText)}</span>
+                  </div>
+                  <p class="text-xs text-slate-500 mt-2">Monthly rate: ${formatINR(state.monthlyRate)} • Last paid: ${formatDateReadable(m.maintenance.lastPaidDate)}</p>
+                  <button onclick="openPayMyDuesModal()" class="mt-4 w-full py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-semibold transition flex items-center justify-center gap-2">
+                    <i data-lucide="smartphone" class="w-4 h-4"></i>
+                    ${m.maintenance.pending > 0 ? 'Pay Due / Advance (UPI)' : 'Pay Monthly / Advance (UPI)'}
+                  </button>
+                </div>
+              `;
+            })()}
 
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
               <h4 class="text-sm font-bold text-slate-900 mb-3">Payment History</h4>
               <div class="space-y-2.5">
                 ${m.payments && m.payments.length
                   ? m.payments.map(p => `
-                    <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-                      <div>
-                        <p class="font-bold text-slate-900">${escapeHtml(p.month)}</p>
-                        <p class="text-[11px] text-slate-500">${formatDateReadable(p.date)} • ${escapeHtml(p.mode)}</p>
+                    <div class="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                      <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <p class="font-bold text-slate-900">${escapeHtml(p.periodLabel || p.month)}</p>
+                          ${getPaymentTypeBadge(p.paymentType || 'Monthly')}
+                        </div>
+                        <p class="text-[11px] text-slate-500 mt-0.5">${formatDateReadable(p.date)} • ${escapeHtml(p.mode)}</p>
                       </div>
-                      <div class="text-right">
+                      <div class="text-right shrink-0">
                         <p class="font-bold text-emerald-700">${formatINR(p.amount)}</p>
                         <p class="text-[10px] font-mono text-slate-400">${escapeHtml(p.receipt)}</p>
                       </div>
@@ -3159,34 +3237,40 @@
     function renderMaintenanceHTML() {
       const stats = getSocietyStats();
       const filtered = state.members.filter(m => {
-        if (maintFilterStatus !== 'All' && m.maintenance.status !== maintFilterStatus) return false;
+        const eff = getEffectiveMaintStatus(m);
+        if (maintFilterStatus !== 'All' && eff !== maintFilterStatus) return false;
         if (maintSearch.trim()) {
           const q = maintSearch.toLowerCase();
           if (!m.flat.toLowerCase().includes(q) && !m.name.toLowerCase().includes(q)) return false;
         }
         return true;
-      }).sort((a, b) => b.maintenance.pending - a.maintenance.pending);
+      }).sort((a, b) => (b.maintenance.pending - a.maintenance.pending) || ((Number(b.maintenance.advanceBalance) || 0) - (Number(a.maintenance.advanceBalance) || 0)));
 
       return `
         <!-- Summary Cards -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-            <p class="text-xs font-medium text-slate-500">Total Pending Amount</p>
-            <p class="text-2xl font-extrabold text-rose-600 mt-1">${formatINR(stats.totalPending)}</p>
-            <p class="text-[11px] text-slate-500 mt-0.5">${stats.pendingFlatsCount} of ${stats.totalFlats} flats have pending dues</p>
+            <p class="text-[11px] font-medium text-slate-500">Pending / Overdue</p>
+            <p class="text-xl sm:text-2xl font-extrabold text-rose-600 mt-1">${formatINR(stats.totalPending)}</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">${stats.pendingFlatsCount} flat(s) due</p>
           </div>
           <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-            <p class="text-xs font-medium text-slate-500">Monthly Billing Rate</p>
-            <p class="text-2xl font-extrabold text-slate-900 mt-1">${formatINR(state.monthlyRate)}</p>
-            <p class="text-[11px] text-slate-500 mt-0.5">Per flat / month • Total ${formatINR(stats.monthlyExpected)}</p>
+            <p class="text-[11px] font-medium text-slate-500">Advance Credit</p>
+            <p class="text-xl sm:text-2xl font-extrabold text-sky-700 mt-1">${formatINR(stats.totalAdvance || 0)}</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">${stats.advanceFlatsCount || 0} flat(s) in advance</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <p class="text-[11px] font-medium text-slate-500">Monthly Rate</p>
+            <p class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">${formatINR(state.monthlyRate)}</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">Total ${formatINR(stats.monthlyExpected)}/mo</p>
           </div>
           <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
             <div>
-              <p class="text-xs font-medium text-slate-500">Fully Paid Flats</p>
-              <p class="text-2xl font-extrabold text-emerald-700 mt-1">${stats.paidFlatsCount} / ${stats.totalFlats}</p>
+              <p class="text-[11px] font-medium text-slate-500">Paid / Advance Flats</p>
+              <p class="text-xl sm:text-2xl font-extrabold text-emerald-700 mt-1">${stats.paidFlatsCount} / ${stats.totalFlats}</p>
             </div>
             <button onclick="exportDirectoryCSV()" class="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:underline w-fit">
-              <i data-lucide="download" class="w-3.5 h-3.5"></i> Export Ledger CSV
+              <i data-lucide="download" class="w-3.5 h-3.5"></i> Export CSV
             </button>
           </div>
         </div>
@@ -3201,6 +3285,7 @@
             </div>
             <select id="maint-status" class="px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white outline-none">
               <option value="All" ${maintFilterStatus === 'All' ? 'selected' : ''}>All Status</option>
+              <option value="Advance" ${maintFilterStatus === 'Advance' ? 'selected' : ''}>Advance Paid</option>
               <option value="Overdue" ${maintFilterStatus === 'Overdue' ? 'selected' : ''}>Overdue</option>
               <option value="Pending" ${maintFilterStatus === 'Pending' ? 'selected' : ''}>Pending</option>
               <option value="Paid" ${maintFilterStatus === 'Paid' ? 'selected' : ''}>Paid</option>
@@ -3213,7 +3298,11 @@
 
         <!-- Mobile Stacked Cards (No Horizontal Scroll) -->
         <div class="md:hidden space-y-3">
-          ${filtered.length ? filtered.map(m => `
+          ${filtered.length ? filtered.map(m => {
+            const eff = getEffectiveMaintStatus(m);
+            const adv = Number(m.maintenance.advanceBalance) || 0;
+            const periodTxt = getMaintenancePeriodText(m);
+            return `
             <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
@@ -3224,28 +3313,29 @@
               </div>
               <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 border border-slate-100 rounded-xl p-3">
                 <div>
-                  <p class="text-[10px] uppercase font-bold text-slate-400">Pending Amount</p>
-                  <p class="text-base font-extrabold ${m.maintenance.pending > 0 ? 'text-rose-600' : 'text-emerald-700'} mt-0.5">${formatINR(m.maintenance.pending)}</p>
-                  ${m.maintenance.monthsPending > 0 ? `<p class="text-[10px] text-slate-500">${m.maintenance.monthsPending} month(s)</p>` : ''}
+                  <p class="text-[10px] uppercase font-bold text-slate-400">${m.maintenance.pending > 0 ? 'Pending Due' : (adv > 0 ? 'Advance Credit' : 'Balance')}</p>
+                  <p class="text-base font-extrabold ${m.maintenance.pending > 0 ? 'text-rose-600' : (adv > 0 ? 'text-sky-700' : 'text-emerald-700')} mt-0.5">${formatINR(m.maintenance.pending > 0 ? m.maintenance.pending : (adv > 0 ? adv : 0))}</p>
+                  <p class="text-[10px] font-medium text-slate-600 mt-0.5">${escapeHtml(periodTxt)}</p>
                 </div>
                 <div class="text-right">
                   <p class="text-[10px] uppercase font-bold text-slate-400">Status</p>
-                  <div class="mt-1">${getStatusBadge(m.maintenance.status)}</div>
+                  <div class="mt-1">${getStatusBadge(eff)}</div>
                   <p class="text-[10px] text-slate-500 mt-1">Last: ${formatDateReadable(m.maintenance.lastPaidDate)}</p>
                 </div>
               </div>
               <div class="flex gap-2">
+                <button onclick="openRecordPaymentModal('${m.id}')" class="flex-1 py-2 px-3 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold">${m.maintenance.pending > 0 ? 'Record Pay' : 'Pay Advance'}</button>
                 ${m.maintenance.pending > 0 ? `
-                  <button onclick="openRecordPaymentModal('${m.id}')" class="flex-1 py-2 px-3 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold">Record Pay</button>
                   <button onclick="sendSingleReminder('${m.id}')" class="flex-1 inline-flex items-center justify-center gap-1 py-2 px-3 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold">
                     <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i> Reminder
                   </button>
                 ` : `
-                  <button onclick="addMonthlyDue('${m.id}')" class="w-full py-2 px-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold">+ Add Bill</button>
+                  <button onclick="addMonthlyDue('${m.id}')" class="flex-1 py-2 px-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold">+ Add Bill</button>
                 `}
               </div>
             </div>
-          `).join('') : '<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">No flats match your search filters.</div>'}
+            `;
+          }).join('') : '<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">No flats match your search filters.</div>'}
         </div>
 
         <!-- Desktop Table -->
@@ -3256,14 +3346,18 @@
                 <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   <th class="py-3 px-4">Flat &amp; Member</th>
                   <th class="py-3 px-4">Occupancy</th>
-                  <th class="py-3 px-4">Pending Amount</th>
+                  <th class="py-3 px-4">Due / Advance</th>
+                  <th class="py-3 px-4">Period</th>
                   <th class="py-3 px-4">Status</th>
-                  <th class="py-3 px-4">Last Paid</th>
                   <th class="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
-                ${filtered.map(m => `
+                ${filtered.map(m => {
+                  const eff = getEffectiveMaintStatus(m);
+                  const adv = Number(m.maintenance.advanceBalance) || 0;
+                  const periodTxt = getMaintenancePeriodText(m);
+                  return `
                   <tr class="hover:bg-slate-50/70 transition">
                     <td class="py-3 px-4">
                       <p class="font-bold text-slate-900">${escapeHtml(m.flat)} — ${escapeHtml(m.name)}</p>
@@ -3271,15 +3365,21 @@
                     </td>
                     <td class="py-3 px-4">${getOccupancyBadge(m.occupancy)}</td>
                     <td class="py-3 px-4">
-                      <p class="font-bold ${m.maintenance.pending > 0 ? 'text-rose-600' : 'text-emerald-700'}">${formatINR(m.maintenance.pending)}</p>
-                      ${m.maintenance.monthsPending > 0 ? `<p class="text-[11px] text-slate-400">${m.maintenance.monthsPending} month(s)</p>` : ''}
+                      ${m.maintenance.pending > 0
+                        ? `<p class="font-bold text-rose-600">${formatINR(m.maintenance.pending)} due</p>`
+                        : (adv > 0
+                          ? `<p class="font-bold text-sky-700">+${formatINR(adv)} adv</p>`
+                          : `<p class="font-bold text-emerald-700">₹0</p>`
+                        )
+                      }
+                      <p class="text-[11px] text-slate-400">Last: ${formatDateReadable(m.maintenance.lastPaidDate)}</p>
                     </td>
-                    <td class="py-3 px-4">${getStatusBadge(m.maintenance.status)}</td>
-                    <td class="py-3 px-4 text-xs text-slate-600">${formatDateReadable(m.maintenance.lastPaidDate)}</td>
+                    <td class="py-3 px-4 text-xs font-medium text-slate-700">${escapeHtml(periodTxt)}</td>
+                    <td class="py-3 px-4">${getStatusBadge(eff)}</td>
                     <td class="py-3 px-4 text-right">
                       <div class="inline-flex items-center gap-1.5">
+                        <button onclick="openRecordPaymentModal('${m.id}')" class="px-2.5 py-1.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold">${m.maintenance.pending > 0 ? 'Record Pay' : 'Advance Pay'}</button>
                         ${m.maintenance.pending > 0 ? `
-                          <button onclick="openRecordPaymentModal('${m.id}')" class="px-2.5 py-1.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold">Record Pay</button>
                           <button onclick="sendSingleReminder('${m.id}')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold transition" title="Send Payment Reminder">
                             <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i> Reminder
                           </button>
@@ -3289,7 +3389,8 @@
                       </div>
                     </td>
                   </tr>
-                `).join('')}
+                  `;
+                }).join('')}
               </tbody>
             </table>
           </div>
@@ -4968,15 +5069,48 @@
       switchView('control-panel');
     }
 
+    function setPayPlan(planType, months) {
+      const m = state.members.find(x => x.id === payModalState.memberId);
+      if (!m) return;
+      const rate = Number(state.monthlyRate) || 0;
+      if (planType === 'due') {
+        const mo = Math.max(1, Number(m.maintenance.monthsPending) || 1);
+        payModalState.paymentType = mo >= 2 ? 'Overdue' : 'Monthly';
+        payModalState.monthsCount = mo;
+        payModalState.amount = Number(m.maintenance.pending) || rate;
+        payModalState.periodFrom = addMonthsYM(getCurrentYM(), -(mo - 1));
+      } else {
+        const mo = Math.max(1, Number(months) || 1);
+        payModalState.paymentType = (m.maintenance.pending <= 0 && mo >= 1) ? 'Advance' : (mo > 1 ? 'Advance' : 'Monthly');
+        payModalState.monthsCount = mo;
+        payModalState.amount = rate * mo;
+        payModalState.periodFrom = (m.maintenance.pending <= 0 && m.maintenance.paidThrough)
+          ? addMonthsYM(m.maintenance.paidThrough, 1)
+          : (m.maintenance.pending > 0 ? getCurrentYM() : addMonthsYM(getCurrentYM(), 1));
+      }
+      renderPayMyDuesModal();
+    }
+
     function openPayMyDuesModal() {
       const authEmail = String((currentUser && (currentUser.authEmail || currentUser.email)) || '').trim().toLowerCase();
       const m = state.members.find(x => x.id === currentUser.id)
         || (authEmail ? state.members.find(x => String(x.email || '').trim().toLowerCase() === authEmail) : null)
         || (currentUser.flat ? state.members.find(x => String(x.flat || '').trim().toUpperCase() === String(currentUser.flat || '').trim().toUpperCase()) : null);
-      if (!m || !m.maintenance || m.maintenance.pending <= 0) return;
+      if (!m || !m.maintenance) return;
+      const rate = Number(state.monthlyRate) || 0;
+      const hasDue = (Number(m.maintenance.pending) || 0) > 0;
+      const defaultMonths = hasDue ? Math.max(1, Number(m.maintenance.monthsPending) || 1) : 1;
+      const defaultAmt = hasDue ? Number(m.maintenance.pending) : rate;
+      const defaultType = hasDue ? ((Number(m.maintenance.monthsPending) || 0) >= 2 ? 'Overdue' : 'Monthly') : 'Advance';
+      const defaultFromYM = hasDue
+        ? addMonthsYM(getCurrentYM(), -(defaultMonths - 1))
+        : (m.maintenance.paidThrough ? addMonthsYM(m.maintenance.paidThrough, 1) : addMonthsYM(getCurrentYM(), 1));
       payModalState = {
         memberId: m.id,
-        amount: m.maintenance.pending,
+        amount: defaultAmt,
+        paymentType: defaultType,
+        monthsCount: defaultMonths,
+        periodFrom: defaultFromYM,
         mode: 'app',
         selectedApp: 'Google Pay',
         payerUpiId: '',
@@ -5011,12 +5145,20 @@
             <button onclick="closeModal()" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
           </div>
 
-          <div class="bg-brand-50 border border-brand-200 rounded-2xl p-3.5 flex items-center justify-between gap-3">
-            <div class="min-w-0">
-              <p class="text-xs font-semibold text-brand-900 truncate">Flat ${escapeHtml(m.flat)} • ${escapeHtml(m.name)}</p>
-              <p class="text-[11px] text-brand-700 mt-0.5">${m.maintenance.monthsPending} month(s) pending</p>
+          <div class="bg-brand-50 border border-brand-200 rounded-2xl p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <p class="text-xs font-semibold text-brand-900 truncate">Flat ${escapeHtml(m.flat)} • ${escapeHtml(m.name)}</p>
+                <p class="text-[11px] font-semibold text-brand-700 mt-0.5">${escapeHtml(payModalState.paymentType || 'Monthly')} • ${escapeHtml(formatPeriodRange(payModalState.periodFrom, payModalState.monthsCount))}</p>
+              </div>
+              <p class="text-2xl font-extrabold text-brand-900 shrink-0">${formatINR(amt)}</p>
             </div>
-            <p class="text-2xl font-extrabold text-brand-900 shrink-0">${formatINR(amt)}</p>
+            <div class="flex flex-wrap gap-1.5">
+              ${m.maintenance.pending > 0 ? `<button type="button" onclick="setPayPlan('due')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${payModalState.paymentType === 'Overdue' || (payModalState.amount === m.maintenance.pending && payModalState.paymentType !== 'Advance') ? 'bg-brand-700 text-white border-brand-700' : 'bg-white text-slate-700 border-brand-200 hover:bg-brand-100/60'}">Due (${formatINR(m.maintenance.pending)})</button>` : ''}
+              ${[1, 3, 6, 12].map(n => `
+                <button type="button" onclick="setPayPlan('advance', ${n})" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${(payModalState.monthsCount === n && payModalState.amount === (state.monthlyRate * n) && !(m.maintenance.pending > 0 && n === m.maintenance.monthsPending && payModalState.paymentType !== 'Advance')) ? 'bg-brand-700 text-white border-brand-700' : 'bg-white text-slate-700 border-brand-200 hover:bg-brand-100/60'}">${n === 1 ? '1 Mo' : `${n} Mos Adv`}</button>
+              `).join('')}
+            </div>
           </div>
 
           ${!hasUpi ? `
@@ -5138,16 +5280,36 @@
       `);
     }
 
+    function updateRecordPayCalc() {
+      const moEl = document.getElementById('rec-pay-months');
+      const fromEl = document.getElementById('rec-pay-from');
+      const amtEl = document.getElementById('rec-pay-amount');
+      const periodPreview = document.getElementById('rec-pay-period-preview');
+      const mo = Math.max(1, Number(moEl ? moEl.value : 1) || 1);
+      const fromYM = (fromEl && fromEl.value) ? fromEl.value : getCurrentYM();
+      if (periodPreview) periodPreview.textContent = formatPeriodRange(fromYM, mo);
+      if (amtEl && amtEl.dataset.auto !== 'false') {
+        amtEl.value = mo * (Number(state.monthlyRate) || 0);
+      }
+    }
+
     function openRecordPaymentModal(memberId) {
       const m = state.members.find(x => x.id === memberId);
       if (!m) return;
       const bank = state.societyBank || {};
+      const hasDue = (Number(m.maintenance.pending) || 0) > 0;
+      const defType = hasDue ? ((Number(m.maintenance.monthsPending) || 0) >= 2 ? 'Overdue' : 'Monthly') : 'Advance';
+      const defMonths = hasDue ? Math.max(1, Number(m.maintenance.monthsPending) || 1) : 1;
+      const defFrom = hasDue
+        ? addMonthsYM(getCurrentYM(), -(defMonths - 1))
+        : (m.maintenance.paidThrough ? addMonthsYM(m.maintenance.paidThrough, 1) : addMonthsYM(getCurrentYM(), 1));
+      const defAmt = hasDue ? Number(m.maintenance.pending) : (Number(state.monthlyRate) || 0);
       openModal(`
         <div class="p-6 space-y-4">
           <div class="flex items-center justify-between">
             <div>
-              <h3 class="text-lg font-bold text-slate-900">Record UPI Payment Settlement</h3>
-              <p class="text-xs text-slate-500">Flat <strong>${escapeHtml(m.flat)}</strong> (${escapeHtml(m.name)}) • Pending: <strong class="text-rose-600">${formatINR(m.maintenance.pending)}</strong></p>
+              <h3 class="text-lg font-bold text-slate-900">Record Maintenance Payment</h3>
+              <p class="text-xs text-slate-500">Flat <strong>${escapeHtml(m.flat)}</strong> (${escapeHtml(m.name)}) • ${hasDue ? `Pending: <strong class="text-rose-600">${formatINR(m.maintenance.pending)}</strong>` : ((Number(m.maintenance.advanceBalance) || 0) > 0 ? `Advance: <strong class="text-sky-700">+${formatINR(m.maintenance.advanceBalance)}</strong>` : '<strong class="text-emerald-700">Paid up to date</strong>')}</p>
             </div>
             <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
           </div>
@@ -5155,9 +5317,36 @@
             <strong>Credited To:</strong> ${escapeHtml(bank.accountHolder || state.societyName)}${bank.upiId ? ` • UPI: ${escapeHtml(bank.upiId)}` : ''}${bank.accountNumber ? ` • A/C: ${escapeHtml(bank.accountNumber)}` : ''}
           </div>
           <div class="space-y-3">
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Amount Received (₹) *</label>
-              <input id="rec-pay-amount" type="number" min="1" value="${m.maintenance.pending || state.monthlyRate}" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-brand-500" />
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Payment Type *</label>
+                <select id="rec-pay-type" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-brand-500">
+                  <option value="Monthly" ${defType === 'Monthly' ? 'selected' : ''}>Monthly</option>
+                  <option value="Advance" ${defType === 'Advance' ? 'selected' : ''}>Advance</option>
+                  <option value="Overdue" ${defType === 'Overdue' ? 'selected' : ''}>Overdue</option>
+                  <option value="Partial">Partial</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Months Covered *</label>
+                <select id="rec-pay-months" onchange="updateRecordPayCalc()" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-brand-500">
+                  ${[1,2,3,4,6,9,12].map(n => `<option value="${n}" ${defMonths === n ? 'selected' : ''}>${n} Month${n > 1 ? 's' : ''}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Period Starting *</label>
+                <input id="rec-pay-from" type="month" value="${defFrom}" onchange="updateRecordPayCalc()" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-brand-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Amount Received (₹) *</label>
+                <input id="rec-pay-amount" type="number" min="1" value="${defAmt}" oninput="this.dataset.auto='false'" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-brand-500 font-bold" />
+              </div>
+            </div>
+            <div class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 flex items-center justify-between">
+              <span class="text-slate-500 font-medium">Covered Period:</span>
+              <span id="rec-pay-period-preview" class="font-bold text-slate-900">${escapeHtml(formatPeriodRange(defFrom, defMonths))}</span>
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">UPI App (UPI Only)</label>
@@ -5206,9 +5395,32 @@
       const receipt = 'REC-' + String(Math.floor(100000 + Math.random() * 900000));
       const bank = state.societyBank || {};
 
-      m.maintenance.pending = Math.max(0, m.maintenance.pending - amt);
-      m.maintenance.monthsPending = m.maintenance.pending === 0 ? 0 : Math.ceil(m.maintenance.pending / state.monthlyRate);
-      m.maintenance.status = m.maintenance.pending === 0 ? 'Paid' : (m.maintenance.monthsPending >= 2 ? 'Overdue' : 'Pending');
+      const recTypeEl = document.getElementById('rec-pay-type');
+      const recMonthsEl = document.getElementById('rec-pay-months');
+      const recFromEl = document.getElementById('rec-pay-from');
+      const paymentType = recTypeEl ? recTypeEl.value : ((typeof payModalState !== 'undefined' && payModalState.paymentType) ? payModalState.paymentType : (m.maintenance.pending > 0 ? 'Monthly' : 'Advance'));
+      const monthsCount = recMonthsEl ? Math.max(1, Number(recMonthsEl.value) || 1) : ((typeof payModalState !== 'undefined' && payModalState.monthsCount) ? payModalState.monthsCount : Math.max(1, Math.round(amt / (state.monthlyRate || 1))));
+      const periodFrom = (recFromEl && recFromEl.value) ? recFromEl.value : ((typeof payModalState !== 'undefined' && payModalState.periodFrom) ? payModalState.periodFrom : getCurrentYM());
+      const periodTo = addMonthsYM(periodFrom, monthsCount - 1);
+      const periodLabel = formatPeriodRange(periodFrom, monthsCount);
+
+      const prevPending = Number(m.maintenance.pending) || 0;
+      const prevAdvance = Number(m.maintenance.advanceBalance) || 0;
+      const appliedToDue = Math.min(prevPending, amt);
+      const surplus = Math.max(0, amt - appliedToDue);
+
+      m.maintenance.pending = Math.max(0, prevPending - appliedToDue);
+      m.maintenance.advanceBalance = m.maintenance.pending === 0 ? (prevAdvance + surplus) : 0;
+      m.maintenance.monthsPending = m.maintenance.pending === 0 ? 0 : Math.ceil(m.maintenance.pending / (state.monthlyRate || 1));
+      if (m.maintenance.pending === 0) {
+        if (!m.maintenance.paidThrough || periodTo > m.maintenance.paidThrough) {
+          m.maintenance.paidThrough = periodTo;
+        }
+        m.maintenance.lastPeriodLabel = periodLabel;
+      }
+      m.maintenance.status = (m.maintenance.pending === 0 && m.maintenance.advanceBalance > 0)
+        ? 'Advance'
+        : (m.maintenance.pending === 0 ? 'Paid' : (m.maintenance.monthsPending >= 2 ? 'Overdue' : 'Pending'));
       m.maintenance.lastPaidDate = today;
 
       const paymentRecord = {
@@ -5226,6 +5438,11 @@
         payerUpiId: (typeof payModalState !== 'undefined' && payModalState.mode === 'upi_id' && payModalState.payerUpiId) ? payModalState.payerUpiId : '',
         utr,
         month: monthLabel,
+        paymentType,
+        periodFrom,
+        periodTo,
+        monthsCount,
+        periodLabel,
         receipt,
         status: 'Settled',
         remainingPending: m.maintenance.pending,
@@ -5522,16 +5739,23 @@
           <div class="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div>
               <p class="text-[10px] uppercase font-bold tracking-wider text-slate-400">Maintenance Status</p>
-              <p class="text-base font-extrabold ${m.maintenance.pending > 0 ? 'text-rose-600' : 'text-emerald-700'} mt-0.5">${formatINR(m.maintenance.pending)} ${getStatusBadge(m.maintenance.status)}</p>
+              ${(() => {
+                const eff = getEffectiveMaintStatus(m);
+                const adv = Number(m.maintenance.advanceBalance) || 0;
+                const amtTxt = m.maintenance.pending > 0 ? `${formatINR(m.maintenance.pending)} due` : (adv > 0 ? `+${formatINR(adv)} advance` : '₹0');
+                const amtCls = m.maintenance.pending > 0 ? 'text-rose-600' : (adv > 0 ? 'text-sky-700' : 'text-emerald-700');
+                return `
+                  <p class="text-base font-extrabold ${amtCls} mt-0.5 flex flex-wrap items-center gap-2">${amtTxt} ${getStatusBadge(eff)}</p>
+                  <p class="text-[11px] font-semibold text-slate-700 mt-1">${escapeHtml(getMaintenancePeriodText(m))}</p>
+                `;
+              })()}
               <p class="text-[11px] text-slate-500 mt-0.5">Last paid: ${formatDateReadable(m.maintenance.lastPaidDate)} • ${payments.length} receipt(s) recorded</p>
             </div>
             <div class="flex flex-wrap gap-2">
               ${currentUser && currentUser.id !== m.id ? `<button onclick="confirmDeleteMemberModal('${m.id}')" class="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 font-semibold text-rose-700"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Delete</button>` : ''}
               <button onclick="openMemberFormModal('${m.id}')" class="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700">Edit Flat</button>
-              ${m.maintenance.pending > 0 ? `
-                <button onclick="sendSingleReminder('${m.id}')" class="px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 font-semibold text-amber-800">Reminder</button>
-                <button onclick="openRecordPaymentModal('${m.id}')" class="px-3.5 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white font-semibold">Record UPI Pay</button>
-              ` : ''}
+              ${m.maintenance.pending > 0 ? `<button onclick="sendSingleReminder('${m.id}')" class="px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 font-semibold text-amber-800">Reminder</button>` : ''}
+              <button onclick="openRecordPaymentModal('${m.id}')" class="px-3.5 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white font-semibold">${m.maintenance.pending > 0 ? 'Record Pay' : 'Advance Pay'}</button>
             </div>
           </div>
         </div>
