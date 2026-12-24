@@ -45,7 +45,7 @@
     @keyframes slideUp { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
     .animate-slide-up { animation: slideUp 0.25s ease-out; }
     .tab-active { background-color: #f0fdfa; color: #0f766e; font-weight: 600; }
-    .mobile-nav-active { color: #0f766e; }
+    .mobile-nav-active { color: #0f766e !important; background-color: #f0fdfa; border-radius: 0.75rem; font-weight: 700 !important; }
   </style>
 </head>
 <body class="min-h-screen antialiased">
@@ -219,64 +219,60 @@
     <div class="flex-1 flex flex-col min-w-0 pb-20 lg:pb-0">
       <!-- Top Header -->
       <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
-        <div class="flex items-center gap-2.5 min-w-0">
+        <div class="flex items-center gap-2.5 min-w-0 flex-1">
           <div class="lg:hidden w-8 h-8 rounded-lg bg-brand-700 text-white flex items-center justify-center shrink-0">
             <i data-lucide="building-2" class="w-4 h-4"></i>
           </div>
           <div class="min-w-0">
-            <h2 id="page-title" class="text-base sm:text-lg font-bold text-slate-900 truncate">Dashboard</h2>
-            <p id="page-subtitle" class="text-[11px] sm:text-xs text-slate-500 truncate">Overview of society updates, dues, and events</p>
+            <h2 id="page-title" class="text-[15px] sm:text-lg font-extrabold text-slate-900 leading-tight truncate">Dashboard</h2>
+            <p id="page-subtitle" class="hidden sm:block text-xs text-slate-500 truncate">Overview of society updates, dues, and events</p>
           </div>
         </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <select id="app-lang-select" aria-label="Language" class="text-xs font-semibold border border-slate-200 rounded-xl px-2 py-1.5 bg-white text-slate-700 outline-none focus:ring-2 focus:ring-brand-500">
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <select id="app-lang-select" aria-label="Language" class="text-[11px] sm:text-xs font-semibold border border-slate-200 rounded-xl px-1.5 sm:px-2 py-1.5 bg-white text-slate-700 outline-none focus:ring-2 focus:ring-brand-500">
             <option value="en">EN</option>
             <option value="hi">हिन्दी</option>
             <option value="mr">मराठी</option>
           </select>
-          <button id="db-status-pill" type="button" onclick="handleDbPillClick()" title="Database sync status" class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 hover:opacity-90 transition">
-            <span id="db-status-dot" class="w-2 h-2 rounded-full bg-amber-500"></span>
-            <span id="db-status-text">Local DB</span>
-          </button>
-          <span id="role-pill" class="hidden sm:inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-brand-50 text-brand-700 border border-brand-200">
+          <span id="role-pill" class="hidden md:inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-brand-50 text-brand-700 border border-brand-200">
             <i data-lucide="shield" class="w-3 h-3"></i>
             <span id="role-pill-text">Committee</span>
           </span>
-          <button id="header-add-member-btn" class="committee-only hidden items-center gap-1.5 bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold px-3 py-2 rounded-xl transition">
-            <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
-            <span>Add Flat</span>
+          <button id="header-add-member-btn" title="Add Flat" aria-label="Add Flat" class="committee-only hidden items-center justify-center gap-1.5 bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold p-2 sm:px-3 sm:py-2 rounded-xl transition shrink-0">
+            <i data-lucide="user-plus" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
+            <span class="hidden sm:inline">Add Flat</span>
           </button>
-          <button id="mobile-logout-btn" class="lg:hidden p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50" title="Logout">
+          <button id="mobile-logout-btn" class="lg:hidden p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 shrink-0" title="Logout" aria-label="Logout">
             <i data-lucide="log-out" class="w-4 h-4"></i>
           </button>
         </div>
       </header>
 
       <!-- Dynamic View Container -->
-      <main id="main-content" class="flex-1 p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-6 animate-fade-in">
+      <main id="main-content" class="flex-1 p-3.5 sm:p-6 pb-24 lg:pb-6 max-w-6xl w-full mx-auto space-y-5 sm:space-y-6 animate-fade-in">
         <!-- Rendered by JS -->
       </main>
     </div>
 
     <!-- Mobile Bottom Navigation -->
-    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 px-1 py-1.5 flex items-center justify-around shadow-[0_-2px_10px_rgba(15,23,42,0.04)]" id="mobile-nav">
-      <button data-view="dashboard" class="mobile-nav-btn flex flex-col items-center gap-0.5 px-2.5 py-1 text-[10px] font-medium text-slate-500">
+    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/98 backdrop-blur border-t border-slate-200 px-2 py-1.5 flex items-center gap-1 overflow-x-auto no-scrollbar shadow-[0_-2px_10px_rgba(15,23,42,0.05)]" id="mobile-nav">
+      <button data-view="dashboard" class="mobile-nav-btn shrink-0 min-w-[58px] flex flex-col items-center justify-center gap-0.5 px-2 py-1.5 text-[10px] font-medium text-slate-500 transition">
         <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
         <span>Home</span>
       </button>
-      <button data-view="my-flat" class="mobile-nav-btn flex flex-col items-center gap-0.5 px-2.5 py-1 text-[10px] font-medium text-slate-500">
+      <button data-view="my-flat" class="mobile-nav-btn shrink-0 min-w-[58px] flex flex-col items-center justify-center gap-0.5 px-2 py-1.5 text-[10px] font-medium text-slate-500 transition">
         <i data-lucide="user-circle-2" class="w-5 h-5"></i>
         <span>My Flat</span>
       </button>
-      <button data-view="directory" class="mobile-nav-btn flex flex-col items-center gap-0.5 px-2.5 py-1 text-[10px] font-medium text-slate-500">
+      <button data-view="directory" class="mobile-nav-btn shrink-0 min-w-[58px] flex flex-col items-center justify-center gap-0.5 px-2 py-1.5 text-[10px] font-medium text-slate-500 transition">
         <i data-lucide="home" class="w-5 h-5"></i>
         <span>Flats</span>
       </button>
-      <button data-view="updates" class="mobile-nav-btn flex flex-col items-center gap-0.5 px-2.5 py-1 text-[10px] font-medium text-slate-500">
+      <button data-view="updates" class="mobile-nav-btn shrink-0 min-w-[58px] flex flex-col items-center justify-center gap-0.5 px-2 py-1.5 text-[10px] font-medium text-slate-500 transition">
         <i data-lucide="megaphone" class="w-5 h-5"></i>
         <span>Updates</span>
       </button>
-      <button data-view="events" class="mobile-nav-btn flex flex-col items-center gap-0.5 px-2.5 py-1 text-[10px] font-medium text-slate-500">
+      <button data-view="events" class="mobile-nav-btn shrink-0 min-w-[58px] flex flex-col items-center justify-center gap-0.5 px-2 py-1.5 text-[10px] font-medium text-slate-500 transition">
         <i data-lucide="calendar-heart" class="w-5 h-5"></i>
         <span>Events</span>
       </button>
@@ -3069,8 +3065,45 @@
           </button>
         </div>
 
-        <!-- Responsive Table -->
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <!-- Mobile Stacked Cards (No Horizontal Scroll) -->
+        <div class="md:hidden space-y-3">
+          ${filtered.length ? filtered.map(m => `
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="text-sm font-extrabold text-slate-900">${escapeHtml(m.flat)} — ${escapeHtml(m.name)}</p>
+                  <a href="tel:${escapeHtml(m.phone)}" class="text-xs text-brand-700 font-medium">${escapeHtml(formatPhone(m.phone))}</a>
+                </div>
+                <div class="shrink-0">${getOccupancyBadge(m.occupancy)}</div>
+              </div>
+              <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 border border-slate-100 rounded-xl p-3">
+                <div>
+                  <p class="text-[10px] uppercase font-bold text-slate-400">Pending Amount</p>
+                  <p class="text-base font-extrabold ${m.maintenance.pending > 0 ? 'text-rose-600' : 'text-emerald-700'} mt-0.5">${formatINR(m.maintenance.pending)}</p>
+                  ${m.maintenance.monthsPending > 0 ? `<p class="text-[10px] text-slate-500">${m.maintenance.monthsPending} month(s)</p>` : ''}
+                </div>
+                <div class="text-right">
+                  <p class="text-[10px] uppercase font-bold text-slate-400">Status</p>
+                  <div class="mt-1">${getStatusBadge(m.maintenance.status)}</div>
+                  <p class="text-[10px] text-slate-500 mt-1">Last: ${formatDateReadable(m.maintenance.lastPaidDate)}</p>
+                </div>
+              </div>
+              <div class="flex gap-2">
+                ${m.maintenance.pending > 0 ? `
+                  <button onclick="openRecordPaymentModal('${m.id}')" class="flex-1 py-2 px-3 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold">Record Pay</button>
+                  <button onclick="sendSingleReminder('${m.id}')" class="flex-1 inline-flex items-center justify-center gap-1 py-2 px-3 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold">
+                    <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i> Reminder
+                  </button>
+                ` : `
+                  <button onclick="addMonthlyDue('${m.id}')" class="w-full py-2 px-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold">+ Add Bill</button>
+                `}
+              </div>
+            </div>
+          `).join('') : '<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">No flats match your search filters.</div>'}
+        </div>
+
+        <!-- Desktop Table -->
+        <div class="hidden md:block bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-sm">
               <thead>
@@ -3541,30 +3574,22 @@
           </form>
         </div>
 
-        <!-- Cloud Database (Firestore Real-Time Sync) Card -->
-        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sm:p-6">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
-                <i data-lucide="database" class="w-4 h-4 ${dbSyncStatus === 'live' ? 'text-emerald-600' : 'text-amber-600'}"></i>
-                Firebase Realtime Database — ₹0/mo Free Spark Plan
-              </h3>
-              <p class="text-xs text-slate-500 mt-0.5">
-                Status: <strong class="${dbSyncStatus === 'live' ? 'text-emerald-700' : dbSyncStatus === 'error' ? 'text-rose-700' : 'text-amber-700'}">
-                  ${dbSyncStatus === 'live' ? 'Live Real-Time Sync Active' : dbSyncStatus === 'connecting' ? 'Connecting...' : dbSyncStatus === 'error' ? 'Database Offline / Rules Required' : 'Local Cache Only'}
-                </strong>
-                ${dbLastSyncedAt ? ` • Last synced: ${escapeHtml(dbLastSyncedAt)}` : ''}
-              </p>
-              ${dbLastError ? `<p class="text-[11px] text-rose-600 mt-1 break-all">Error: ${escapeHtml(dbLastError)}</p>` : ''}
-            </div>
-            <button type="button" onclick="syncNowToDatabase()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold transition">
-              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Sync Now
-            </button>
+        <!-- Database Sync Card -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+          <div class="min-w-0">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="database" class="w-4 h-4 ${dbSyncStatus === 'live' ? 'text-emerald-600' : 'text-amber-600'} shrink-0"></i>
+              Database Sync
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">
+              ${dbSyncStatus === 'live' ? '<strong class="text-emerald-700">Synced</strong>' : dbSyncStatus === 'connecting' ? '<strong class="text-sky-700">Syncing...</strong>' : dbSyncStatus === 'error' ? '<strong class="text-rose-700">Offline</strong>' : '<strong class="text-amber-700">Local Cache</strong>'}
+              ${dbLastSyncedAt ? ` • Last synced: ${escapeHtml(dbLastSyncedAt)}` : ''}
+            </p>
+            ${dbLastError ? `<p class="text-[11px] text-rose-600 mt-1 break-all">${escapeHtml(dbLastError)}</p>` : ''}
           </div>
-          <div class="mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
-            <p class="font-semibold text-slate-800 mb-1">One-time Firebase Console setup (if not enabled yet):</p>
-            <p>Connected to <code class="font-mono text-slate-800">https://purandar-awing-default-rtdb.asia-southeast1.firebasedatabase.app</code>. Ensure <strong>Realtime Database → Rules</strong> grants <code class="font-mono text-slate-800">auth != null</code> on <code class="font-mono text-slate-800">societies/purandar_chs</code>. All society members, dues, payments, bank details, and reminders sync automatically in real time.</p>
-          </div>
+          <button type="button" onclick="syncNowToDatabase()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold transition shrink-0">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Sync Now
+          </button>
         </div>
 
         <!-- Society Bank Account & UPI Details (Credits Only Here) -->
@@ -4250,7 +4275,9 @@
     function switchView(v) {
       currentView = v;
       renderView();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo(0, 0);
+      const mainEl = document.getElementById('main-content');
+      if (mainEl) mainEl.scrollTop = 0;
     }
 
     function setUpdatesFilter(c) {
@@ -5045,8 +5072,6 @@
     function setDirOccupancyFilter(val) {
       dirFilterOccupancy = val;
       renderView();
-      const grid = document.getElementById('directory-flats-grid');
-      if (grid) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
     function scrollToTenantSection() {
