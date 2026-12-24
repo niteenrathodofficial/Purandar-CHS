@@ -668,6 +668,7 @@
             showTotalResidences: false,
             showOccupancyStats: true,
             showOtherPhones: false,
+            showOtherFamilyDetails: false,
             showTenantNames: true,
             allowProfileEdit: true,
             allowDemoPay: true,
@@ -682,7 +683,9 @@
             showRules: true,
             showTotalResidences: false,
             showOtherPhones: false,
+            showOtherFamilyDetails: false,
             showTenantNames: true,
+            allowDemoPay: true,
             showOwnerNameInMyFlat: true,
             showParkingInMyFlat: true,
             showPoliceVerificationStatus: true,
@@ -3069,9 +3072,11 @@
                 <p class="text-3xl font-extrabold text-indigo-700 mt-1">${formatINR(Number(state.tenantMonthlyRate) || 300)}<span class="text-xs font-medium text-slate-500"> / month</span></p>
               </div>
               <p class="text-xs text-slate-600 leading-relaxed">Pay monthly or advance maintenance directly to the official ${escapeHtml(state.societyName)} bank account via UPI and download your PDF receipt.</p>
+              ${(isCommittee() || canSee('allowDemoPay')) ? `
               <button onclick="openPayMyDuesModal()" class="w-full py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold transition flex items-center justify-center gap-1.5">
                 <i data-lucide="smartphone" class="w-4 h-4"></i> Pay Tenant Maintenance (UPI)
               </button>
+              ` : `<div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-500 text-center">Online tenant payments are currently disabled by Admin.</div>`}
               <button onclick="switchView('rules')" class="w-full py-2 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700 transition">View Society Rules</button>
             </div>
           </div>
@@ -3233,10 +3238,12 @@
                     <span>${escapeHtml(periodText)}</span>
                   </div>
                   <p class="text-xs text-slate-500 mt-2">Monthly rate: ${formatINR(getRateForMember(m))} (${m.occupancy === 'Rented' ? 'Tenant' : 'Owner'}) • Last paid: ${formatDateReadable(m.maintenance.lastPaidDate)}</p>
+                  ${(isCommittee() || canSee('allowDemoPay')) ? `
                   <button onclick="openPayMyDuesModal()" class="mt-4 w-full py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-semibold transition flex items-center justify-center gap-2">
                     <i data-lucide="smartphone" class="w-4 h-4"></i>
                     ${m.maintenance.pending > 0 ? 'Pay Due / Advance (UPI)' : 'Pay Monthly / Advance (UPI)'}
                   </button>
+                  ` : ''}
                 </div>
               `;
             })()}
@@ -4091,9 +4098,10 @@
         { key: 'showTotalResidences', label: 'Total Residences Count', desc: 'Show total flat count card on Dashboard & Directory', owner: true, tenant: true },
         { key: 'showOccupancyStats', label: 'Occupancy Snapshot Cards', desc: 'Show Owner Occupied & Rented summary cards on Dashboard', owner: true, tenant: false },
         { key: 'showOtherPhones', label: 'Full Mobile Numbers in Directory', desc: 'Unmask other residents’ mobile numbers (off for privacy)', owner: true, tenant: true },
+        { key: 'showOtherFamilyDetails', label: 'Other Residents’ Family Details', desc: 'Allow viewing other flats’ family member details (Admin & self always visible)', owner: true, tenant: true },
         { key: 'showTenantNames', label: 'Tenant Names in Directory', desc: 'Display active tenant names on rented flat cards', owner: true, tenant: true },
         { key: 'allowProfileEdit', label: 'Edit Personal Details', desc: 'Allow editing email, emergency contact & vehicles', owner: true, tenant: false },
-        { key: 'allowDemoPay', label: 'Online Maintenance Pay Button', desc: 'Show "Pay Now (UPI)" button on pending dues', owner: true, tenant: false },
+        { key: 'allowDemoPay', label: 'Online Maintenance Pay Button', desc: 'Show "Pay Monthly / Advance (UPI)" button for Owners & Tenants', owner: true, tenant: true },
         { key: 'allowRsvp', label: 'Event RSVP Toggle', desc: 'Allow users to RSVP for upcoming events', owner: true, tenant: true },
         { key: 'showOwnerNameInMyFlat', label: 'Owner Name on Tenant Profile', desc: 'Display flat owner name inside tenant My Flat view', owner: false, tenant: true },
         { key: 'showParkingInMyFlat', label: 'Parking Slot on Tenant Profile', desc: 'Display allotted parking slot inside tenant My Flat view', owner: false, tenant: true },
@@ -6296,6 +6304,11 @@
     function openResidentDetailsModal(memberId) {
       const m = state.members.find(x => x.id === memberId);
       if (!m) return;
+      const isSelf = currentUser && currentUser.id === m.id;
+      if (!isCommittee() && !isSelf) {
+        showToast('Only Admin / Committee members can view other residents’ details.', 'warning');
+        return;
+      }
       const cmRole = getCommitteeDesignationForMember(m);
       const payments = Array.isArray(m.payments) ? m.payments : [];
       openModal(`
@@ -6350,7 +6363,7 @@
             </div>
           ` : ''}
 
-          ${(m.familyMembers && m.familyMembers.length) ? `
+          ${((isCommittee() || (currentUser && currentUser.id === m.id) || canSee('showOtherFamilyDetails')) && m.familyMembers && m.familyMembers.length) ? `
             <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5 text-xs">
               <p class="text-[10px] uppercase font-bold tracking-wider text-slate-500 flex items-center gap-1.5"><i data-lucide="users" class="w-3.5 h-3.5 text-brand-700"></i> Family Members (${m.familyMembers.length})</p>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
