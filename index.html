@@ -191,6 +191,10 @@
           <i data-lucide="book-open-check" class="w-4 h-4"></i>
           <span>Rules &amp; Regulations</span>
         </button>
+        <button data-view="contacts" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-slate-600 hover:bg-slate-50 transition">
+          <i data-lucide="phone-call" class="w-4 h-4"></i>
+          <span>Contacts &amp; SOS</span>
+        </button>
         <button data-view="control-panel" class="nav-btn committee-only w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-slate-600 hover:bg-slate-50 transition">
           <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
           <span>Control Panel</span>
@@ -665,6 +669,7 @@
             showEvents: true,
             showGallery: true,
             showRules: true,
+            showContacts: true,
             showTotalResidences: false,
             showOccupancyStats: true,
             showOtherPhones: false,
@@ -681,6 +686,7 @@
             showEvents: true,
             showGallery: true,
             showRules: true,
+            showContacts: true,
             showTotalResidences: false,
             showOtherPhones: false,
             showOtherFamilyDetails: false,
@@ -715,6 +721,19 @@
           upiId: ''
         },
         paymentLedger: [],
+        emergencyContacts: [
+          { id: 'ec1', category: 'Emergency', name: 'Security Guard (Main Gate)', service: '24×7 Gate Security & Intercom', phone: '9800000001', address: 'Purandar CHS Main Gate', notes: 'Available 24/7' },
+          { id: 'ec2', category: 'Emergency', name: 'Police Helpline', service: 'Emergency Police Control Room', phone: '112', address: 'National / Local Police', notes: 'Also dial 100' },
+          { id: 'ec3', category: 'Emergency', name: 'Fire Brigade', service: 'Fire & Rescue Service', phone: '101', address: 'Nearest Fire Station', notes: '24×7 Emergency' },
+          { id: 'ec4', category: 'Emergency', name: 'Ambulance Service', service: 'Medical Emergency Ambulance', phone: '108', address: 'Emergency Medical Services', notes: 'Also dial 102' },
+          { id: 'ec5', category: 'Emergency', name: 'Gas Leak Helpline', service: 'LPG Emergency Leak Service', phone: '1906', address: '24×7 Safety Desk', notes: 'Call immediately on gas smell' },
+          { id: 'ec6', category: 'Utility', name: 'Electricity Helpline (MSEDCL)', service: 'Power Outage / Fault', phone: '1912', address: 'State Electricity Board', notes: '24×7 Toll-Free' },
+          { id: 'ec7', category: 'Medical', name: 'Nearby Multispeciality Hospital', service: '24×7 Casualty & ICU', phone: '9800000002', address: 'Near Station Road (update via Utility Excel)', notes: 'Update actual local number' },
+          { id: 'ec8', category: 'Medical', name: '24×7 Medical Store', service: 'Pharmacy & Home Delivery', phone: '9800000003', address: 'Nearby Market (update via Utility Excel)', notes: 'Open daily' },
+          { id: 'ec9', category: 'Utility', name: 'Society Plumber', service: 'Water & Pipe Repairs', phone: '9800000004', address: 'On-Call Service', notes: 'Update via Control Panel' },
+          { id: 'ec10', category: 'Utility', name: 'Society Electrician', service: 'Electrical & Wiring Support', phone: '9800000005', address: 'On-Call Service', notes: 'Update via Control Panel' },
+          { id: 'ec11', category: 'Transport', name: 'Auto / Cab Stand', service: 'Local Transport', phone: '9800000006', address: 'Outside Main Road Gate', notes: 'Day & Night' }
+        ],
         uploadLogs: [],
         remindersLog: []
       };
@@ -732,6 +751,7 @@
           if (!parsed.societyName || parsed.societyName === 'Surya Residency CHS') parsed.societyName = 'Purandar CHS';
           if (!['en', 'hi', 'mr'].includes(parsed.lang)) parsed.lang = 'en';
           if (!Array.isArray(parsed.committeeMembers) || !parsed.committeeMembers.length) parsed.committeeMembers = defaults.committeeMembers;
+          if (!Array.isArray(parsed.emergencyContacts) || !parsed.emergencyContacts.length) parsed.emergencyContacts = defaults.emergencyContacts;
           if (!Array.isArray(parsed.uploadLogs)) parsed.uploadLogs = [];
           if (!Array.isArray(parsed.remindersLog)) parsed.remindersLog = [];
           if (!Array.isArray(parsed.paymentLedger)) parsed.paymentLedger = [];
@@ -895,6 +915,7 @@
         rules: Array.isArray(remote.rules) ? remote.rules : defaults.rules,
         paymentLedger: Array.isArray(remote.paymentLedger) ? remote.paymentLedger : [],
         remindersLog: Array.isArray(remote.remindersLog) ? remote.remindersLog : [],
+        emergencyContacts: (Array.isArray(remote.emergencyContacts) && remote.emergencyContacts.length) ? remote.emergencyContacts : defaults.emergencyContacts,
         uploadLogs: Array.isArray(remote.uploadLogs) ? remote.uploadLogs : []
       };
       if (Array.isArray(remote.gallery) && remote.gallery.length) {
@@ -1166,7 +1187,7 @@
         nav_updates: 'Daily Updates',
         nav_events: 'Events & Functions',
         nav_gallery: 'Photo & Video Gallery',
-        nav_rules: 'Rules & Regulations',
+        nav_rules: 'Rules & Regulations', nav_contacts: 'Contacts & SOS',
         nav_control: 'Control Panel',
         mob_home: 'Home', mob_myflat: 'My Flat', mob_flats: 'Flats',
         mob_dues: 'Dues', mob_updates: 'Updates', mob_events: 'Events',
@@ -1190,7 +1211,7 @@
         sub_updates: 'Important notices, water, power & security alerts',
         sub_events: 'Upcoming society meetings, festivals & RSVP',
         sub_gallery: 'Memories & highlights from society festivals & events',
-        sub_rules: 'Society bye-laws, parking, quiet hours & tenant guidelines',
+        sub_rules: 'Society bye-laws, parking, quiet hours & tenant guidelines', sub_contacts: 'Committee contacts, SOS helplines & nearby services',
         sub_control: 'Configure visibility, society settings & committee members'
       },
       hi: {
@@ -1203,7 +1224,7 @@
         nav_updates: 'दैनिक अपडेट',
         nav_events: 'कार्यक्रम और उत्सव',
         nav_gallery: 'फोटो और वीडियो गैलरी',
-        nav_rules: 'नियम और विनियम',
+        nav_rules: 'नियम और विनियम', nav_contacts: 'संपर्क एवं आपातकालीन',
         nav_control: 'कंट्रोल पैनल',
         mob_home: 'होम', mob_myflat: 'फ्लैट', mob_flats: 'निवास',
         mob_dues: 'बकाया', mob_updates: 'अपडेट', mob_events: 'कार्यक्रम',
@@ -1227,7 +1248,7 @@
         sub_updates: 'पानी, बिजली, सुरक्षा और महत्वपूर्ण सूचनाएँ',
         sub_events: 'आगामी बैठकें, त्योहार और RSVP',
         sub_gallery: 'सोसायटी कार्यक्रमों की यादें और झलकियाँ',
-        sub_rules: 'सोसायटी नियम, पार्किंग और किराएदार दिशानिर्देश',
+        sub_rules: 'सोसायटी नियम, पार्किंग और किराएदार दिशानिर्देश', sub_contacts: 'कमिटी संपर्क, आपातकालीन हेल्पलाइन और सेवाएं',
         sub_control: 'दृश्यता, सोसायटी सेटिंग्स और कमिटी सदस्य प्रबंधन'
       },
       mr: {
@@ -1240,7 +1261,7 @@
         nav_updates: 'दैनिक अपडेट्स',
         nav_events: 'कार्यक्रम आणि सण',
         nav_gallery: 'फोटो आणि व्हिडिओ गॅलरी',
-        nav_rules: 'नियम व अटी',
+        nav_rules: 'नियम व अटी', nav_contacts: 'संपर्क व आपत्कालीन',
         nav_control: 'कंट्रोल पॅनेल',
         mob_home: 'होम', mob_myflat: 'फ्लॅट', mob_flats: 'रहिवासी',
         mob_dues: 'थकबाकी', mob_updates: 'अपडेट्स', mob_events: 'कार्यक्रम',
@@ -1264,7 +1285,7 @@
         sub_updates: 'पाणी, वीज, सुरक्षा आणि महत्त्वाच्या सूचना',
         sub_events: 'आगामी सभा, सण आणि RSVP',
         sub_gallery: 'सोसायटी कार्यक्रमांचे फोटो आणि व्हिडिओ',
-        sub_rules: 'सोसायटी नियम, पार्किंग आणि भाडेकरू मार्गदर्शक तत्त्वे',
+        sub_rules: 'सोसायटी नियम, पार्किंग आणि भाडेकरू मार्गदर्शक तत्त्वे', sub_contacts: 'समिती संपर्क, आपत्कालीन हेल्पलाइन व सेवा',
         sub_control: 'परवानग्या, सोसायटी सेटिंग्ज आणि कमिटी सदस्य व्यवस्थापन'
       }
     };
@@ -1573,7 +1594,7 @@
       const navTextMap = {
         dashboard: 'nav_dashboard', 'my-flat': 'nav_myflat', directory: 'nav_directory',
         maintenance: 'nav_maintenance', updates: 'nav_updates', events: 'nav_events',
-        gallery: 'nav_gallery', rules: 'nav_rules', 'control-panel': 'nav_control'
+        gallery: 'nav_gallery', rules: 'nav_rules', contacts: 'nav_contacts', 'control-panel': 'nav_control'
       };
       document.querySelectorAll('#desktop-nav .nav-btn').forEach(btn => {
         const span = btn.querySelector('span:not(#sidebar-pending-badge)');
@@ -2327,7 +2348,8 @@
         updates: 'showDailyUpdates',
         events: 'showEvents',
         gallery: 'showGallery',
-        rules: 'showRules'
+        rules: 'showRules',
+        contacts: 'showContacts'
       };
       document.querySelectorAll('#desktop-nav .nav-btn').forEach(btn => {
         const v = btn.dataset.view;
@@ -2437,6 +2459,7 @@
           { view: 'events', icon: 'calendar-heart', label: t('nav_events'), show: isCommittee() || canSee('showEvents') },
           { view: 'gallery', icon: 'images', label: t('nav_gallery'), show: isCommittee() || canSee('showGallery') },
           { view: 'rules', icon: 'book-open-check', label: t('nav_rules'), show: isCommittee() || canSee('showRules') },
+          { view: 'contacts', icon: 'phone-call', label: t('nav_contacts'), show: isCommittee() || canSee('showContacts') },
           { view: 'control-panel', icon: 'sliders-horizontal', label: t('nav_control'), show: isCommittee() }
         ];
         navEl.innerHTML = `
@@ -2517,6 +2540,7 @@
         events: [t('nav_events'), t('sub_events')],
         gallery: [t('nav_gallery'), t('sub_gallery')],
         rules: [t('nav_rules'), t('sub_rules')],
+        contacts: [t('nav_contacts'), t('sub_contacts')],
         'control-panel': [t('nav_control'), t('sub_control')]
       };
       const [title, subtitle] = meta[currentView] || meta.dashboard;
@@ -2540,6 +2564,7 @@
       else if (currentView === 'events') main.innerHTML = renderEventsHTML();
       else if (currentView === 'gallery') main.innerHTML = renderGalleryHTML();
       else if (currentView === 'rules') main.innerHTML = renderRulesHTML();
+      else if (currentView === 'contacts') main.innerHTML = renderContactsHTML();
       else if (currentView === 'control-panel' && isAdmin()) main.innerHTML = renderControlPanelHTML();
 
       if (window.lucide && main) lucide.createIcons({ nameAttr: 'data-lucide', attrs: {}, root: main });
@@ -4081,6 +4106,231 @@
       `;
     }
 
+    let contactFilterCategory = 'All';
+
+    function setContactFilter(cat) {
+      contactFilterCategory = cat;
+      renderView();
+    }
+
+    function openContactFormModal(contactId = null) {
+      if (!isCommittee()) return;
+      const list = state.emergencyContacts || [];
+      const existing = contactId ? list.find(c => c.id === contactId) : null;
+      const isEdit = !!existing;
+      const cats = ['Emergency', 'Medical', 'Utility', 'Transport', 'Daily Needs'];
+      openModal(`
+        <form onsubmit="saveEmergencyContact(event, ${isEdit ? `'${existing.id}'` : 'null'})" class="p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-lg font-bold text-slate-900">${isEdit ? 'Edit Contact / Service' : 'Add Emergency / Nearby Contact'}</h3>
+            <button type="button" onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Category *</label>
+              <select id="ec-cat" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-brand-500">
+                ${cats.map(c => `<option value="${c}" ${(existing && existing.category === c) ? 'selected' : ''}>${c}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Phone / Helpline *</label>
+              <input id="ec-phone" required value="${existing ? escapeHtml(existing.phone) : ''}" placeholder="100 / 9820..." class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-brand-500" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Name / Title *</label>
+            <input id="ec-name" required value="${existing ? escapeHtml(existing.name) : ''}" placeholder="e.g. Security Guard (Main Gate)" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Role / Service</label>
+            <input id="ec-service" value="${existing ? escapeHtml(existing.service || '') : ''}" placeholder="e.g. 24x7 Gate Security" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Address / Location</label>
+            <input id="ec-address" value="${existing ? escapeHtml(existing.address || '') : ''}" placeholder="Near station / Gate" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Hours / Notes</label>
+            <input id="ec-notes" value="${existing ? escapeHtml(existing.notes || '') : ''}" placeholder="e.g. Open 24/7" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl text-sm font-medium border border-slate-200 hover:bg-slate-50">Cancel</button>
+            <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-brand-700 hover:bg-brand-800 text-white">${isEdit ? 'Save Changes' : 'Add Contact'}</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function saveEmergencyContact(e, contactId = null) {
+      e.preventDefault();
+      if (!isCommittee()) return;
+      state.emergencyContacts = Array.isArray(state.emergencyContacts) ? state.emergencyContacts : [];
+      const entry = {
+        category: document.getElementById('ec-cat').value,
+        name: document.getElementById('ec-name').value.trim(),
+        service: document.getElementById('ec-service').value.trim(),
+        phone: document.getElementById('ec-phone').value.trim(),
+        address: document.getElementById('ec-address').value.trim(),
+        notes: document.getElementById('ec-notes').value.trim()
+      };
+      if (!entry.name || !entry.phone) return;
+      if (contactId) {
+        const idx = state.emergencyContacts.findIndex(c => c.id === contactId);
+        if (idx !== -1) state.emergencyContacts[idx] = { ...state.emergencyContacts[idx], ...entry };
+      } else {
+        state.emergencyContacts.push({ id: 'ec_' + Date.now(), ...entry });
+      }
+      saveState();
+      closeModal();
+      renderView();
+      showToast(contactId ? 'Contact updated!' : 'Contact added!', 'success');
+    }
+
+    function deleteEmergencyContact(contactId) {
+      if (!isCommittee()) return;
+      state.emergencyContacts = (state.emergencyContacts || []).filter(c => c.id !== contactId);
+      saveState();
+      renderView();
+      showToast('Contact removed', 'info');
+    }
+
+    function renderContactsHTML() {
+      const comm = state.committeeMembers || [];
+      const allContacts = state.emergencyContacts || [];
+      const cats = ['All', 'Emergency', 'Medical', 'Utility', 'Transport', 'Daily Needs'];
+      const filteredContacts = contactFilterCategory === 'All'
+        ? allContacts
+        : allContacts.filter(c => String(c.category || '').toLowerCase() === contactFilterCategory.toLowerCase());
+
+      const catStyle = (cat) => {
+        if (cat === 'Emergency') return 'bg-rose-50 border-rose-200 text-rose-700';
+        if (cat === 'Medical') return 'bg-emerald-50 border-emerald-200 text-emerald-700';
+        if (cat === 'Utility') return 'bg-amber-50 border-amber-200 text-amber-800';
+        if (cat === 'Transport') return 'bg-sky-50 border-sky-200 text-sky-700';
+        return 'bg-slate-100 border-slate-200 text-slate-700';
+      };
+
+      return `
+        <!-- Top SOS Emergency Banner -->
+        <div class="bg-gradient-to-r from-rose-600 to-red-700 rounded-2xl p-5 text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="flex items-start gap-3">
+            <div class="w-11 h-11 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+              <i data-lucide="siren" class="w-6 h-6 text-white"></i>
+            </div>
+            <div>
+              <h3 class="text-base sm:text-lg font-extrabold">Emergency SOS &amp; Society Contacts</h3>
+              <p class="text-xs text-rose-100 mt-0.5">Tap any number to call immediately • Reach Committee members or nearby essential services</p>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2 shrink-0">
+            <a href="tel:112" class="px-3.5 py-2 rounded-xl bg-white text-rose-700 text-xs font-extrabold hover:bg-rose-50 transition">Call 112 (Police)</a>
+            <a href="tel:101" class="px-3.5 py-2 rounded-xl bg-white/15 border border-white/30 text-white text-xs font-bold hover:bg-white/25 transition">101 (Fire)</a>
+            <a href="tel:108" class="px-3.5 py-2 rounded-xl bg-white/15 border border-white/30 text-white text-xs font-bold hover:bg-white/25 transition">108 (Ambulance)</a>
+          </div>
+        </div>
+
+        <!-- Managing Committee Members -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="shield" class="w-4 h-4 text-amber-600"></i>
+                Managing Committee Members (${comm.length})
+              </h3>
+              <p class="text-xs text-slate-500 mt-0.5">Connect directly with society office bearers for help, approvals, or complaints.</p>
+            </div>
+            ${isAdmin() ? `<button onclick="switchView('control-panel')" class="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700">Manage in Control Panel</button>` : ''}
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+            ${comm.map(c => {
+              const digits = String(c.phone || '').replace(/\D/g, '').slice(-10);
+              const matchedMem = state.members.find(m => String(m.flat || '').toUpperCase() === String(c.flat || '').toUpperCase());
+              const photo = matchedMem && matchedMem.profilePhoto ? matchedMem.profilePhoto : '';
+              return `
+                <div class="rounded-2xl border border-amber-200/80 bg-amber-50/30 p-4 flex flex-col justify-between gap-3">
+                  <div class="flex items-start gap-3">
+                    ${photo
+                      ? `<img src="${photo}" alt="${escapeHtml(c.name)}" class="w-11 h-11 rounded-xl object-cover border border-amber-300 shrink-0" />`
+                      : `<div class="w-11 h-11 rounded-xl bg-amber-100 text-amber-900 font-bold text-sm flex items-center justify-center shrink-0">${getInitials(c.name)}</div>`
+                    }
+                    <div class="min-w-0">
+                      <p class="text-sm font-bold text-slate-900 truncate">${escapeHtml(c.name)}</p>
+                      <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                        <span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold uppercase">${escapeHtml(c.designation || 'Committee')}</span>
+                        ${c.flat ? `<span class="text-[11px] font-semibold text-slate-600">Flat ${escapeHtml(c.flat)}</span>` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${digits ? `<a href="tel:${digits}" class="flex-1 inline-flex items-center justify-center gap-1 py-2 px-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold transition">${fastIcon('phone', 'w-3.5 h-3.5')} Call</a>` : ''}
+                    ${digits ? `<a href="https://wa.me/91${digits}" target="_blank" rel="noopener" class="flex-1 inline-flex items-center justify-center gap-1 py-2 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">${fastIcon('send', 'w-3.5 h-3.5')} WhatsApp</a>` : ''}
+                    ${c.email ? `<a href="mailto:${escapeHtml(c.email)}" class="inline-flex items-center justify-center py-2 px-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition" title="${escapeHtml(c.email)}">${fastIcon('mail', 'w-3.5 h-3.5')}</a>` : ''}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- Emergency & Nearby Services -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="phone-call" class="w-4 h-4 text-rose-600"></i>
+                Emergency &amp; Nearby Services (${filteredContacts.length})
+              </h3>
+              <p class="text-xs text-slate-500 mt-0.5">Security Guard, Police, Fire Brigade, Ambulance, medical &amp; utility contacts.</p>
+            </div>
+            ${isCommittee() ? `
+              <div class="flex flex-wrap gap-2">
+                <button onclick="openContactFormModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Contact
+                </button>
+                <button onclick="utilityUploadCategory='contacts'; switchView('control-panel');" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold">
+                  <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Bulk Excel Update
+                </button>
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="flex flex-wrap gap-1.5">
+            ${cats.map(cat => `
+              <button type="button" onclick="setContactFilter('${cat}')" class="px-3 py-1 rounded-full text-xs font-semibold border transition ${contactFilterCategory === cat ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${cat}</button>
+            `).join('')}
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+            ${filteredContacts.length ? filteredContacts.map(c => {
+              const telHref = String(c.phone || '').replace(/[^0-9+]/g, '');
+              return `
+                <div class="rounded-2xl border ${c.category === 'Emergency' ? 'border-rose-200 bg-rose-50/35' : 'border-slate-200 bg-slate-50/40'} p-4 flex flex-col justify-between gap-3">
+                  <div class="space-y-1">
+                    <div class="flex items-start justify-between gap-2">
+                      <span class="px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase ${catStyle(c.category)}">${escapeHtml(c.category || 'Service')}</span>
+                      ${isCommittee() ? `
+                        <div class="flex gap-1 shrink-0">
+                          <button type="button" onclick="openContactFormModal('${c.id}')" title="Edit" class="p-1 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-brand-700"><i data-lucide="pencil" class="w-3 h-3"></i></button>
+                          <button type="button" onclick="deleteEmergencyContact('${c.id}')" title="Delete" class="p-1 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-rose-600">${fastIcon('trash-2', 'w-3 h-3')}</button>
+                        </div>
+                      ` : ''}
+                    </div>
+                    <h4 class="text-sm font-bold text-slate-900 pt-1">${escapeHtml(c.name)}</h4>
+                    ${c.service ? `<p class="text-xs text-slate-600">${escapeHtml(c.service)}</p>` : ''}
+                    ${c.address ? `<p class="text-[11px] text-slate-500">${escapeHtml(c.address)}</p>` : ''}
+                    ${c.notes ? `<p class="text-[10px] font-medium text-slate-400">${escapeHtml(c.notes)}</p>` : ''}
+                  </div>
+                  <a href="tel:${escapeHtml(telHref)}" class="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl ${c.category === 'Emergency' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-brand-700 hover:bg-brand-800'} text-white text-xs font-bold transition">
+                    ${fastIcon('phone', 'w-3.5 h-3.5')} Call ${escapeHtml(c.phone)}
+                  </a>
+                </div>
+              `;
+            }).join('') : '<div class="col-span-full text-center py-8 text-xs text-slate-500">No contacts found in this category.</div>'}
+          </div>
+        </div>
+      `;
+    }
+
     function renderControlPanelHTML() {
       const op = state.config.ownerPermissions;
       const tp = state.config.tenantPermissions;
@@ -4091,7 +4341,8 @@
         { key: 'showDailyUpdates', label: 'Daily Updates Feed', desc: 'Water, power, security & housekeeping announcements' },
         { key: 'showEvents', label: 'Events & Functions', desc: 'Upcoming AGM, festivals & community programs' },
         { key: 'showGallery', label: 'Photo & Video Gallery', desc: 'Event photos and video highlights' },
-        { key: 'showRules', label: 'Rules & Regulations', desc: 'Society bye-laws, parking, noise & waste guidelines' }
+        { key: 'showRules', label: 'Rules & Regulations', desc: 'Society bye-laws, parking, noise & waste guidelines' },
+        { key: 'showContacts', label: 'Contacts & SOS Directory', desc: 'Committee member contacts, emergency helplines & nearby services' }
       ];
 
       const detailRows = [
@@ -4219,10 +4470,13 @@
                   <option value="maintenance" ${utilityUploadCategory === 'maintenance' ? 'selected' : ''}>Maintenance Pending Dues</option>
                   <option value="committee" ${utilityUploadCategory === 'committee' ? 'selected' : ''}>Committee Members</option>
                   <option value="rules" ${utilityUploadCategory === 'rules' ? 'selected' : ''}>Society Rules &amp; Regulations</option>
+                  <option value="contacts" ${utilityUploadCategory === 'contacts' ? 'selected' : ''}>Emergency &amp; Nearby Services</option>
                 </select>
               </div>
               <div class="sm:col-span-12 text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2">
-                ${utilityUploadCategory === 'tenants'
+                ${utilityUploadCategory === 'contacts'
+                  ? `<strong>Contacts &amp; SOS template supports:</strong> <span class="font-mono">Category</span> (<span class="font-semibold">Emergency / Medical / Utility / Transport / Daily Needs</span>), <span class="font-mono">Name, RoleOrService, Phone, Address, Notes</span>. Committee members can be updated using the <strong>Committee Members</strong> option.`
+                  : utilityUploadCategory === 'tenants'
                   ? `<strong>Tenant Details template supports:</strong> <span class="font-mono">Flat, TenantName, Mobile, Email, AgreementStartDate, AgreementEndDate, PoliceVerificationStatus</span> (<span class="font-semibold">Verified / Pending</span>), and multiple vehicles with type <span class="font-semibold">2W, 3W, or 4W</span> in <span class="font-mono">Vehicles</span> or <span class="font-mono">Vehicle1/Vehicle1Type</span>.`
                   : `<strong>Flats template supports:</strong> <span class="font-mono">PossessionDate</span> (YYYY-MM-DD or DD/MM/YYYY) and multiple vehicles with type <span class="font-semibold">2W, 3W, or 4W</span> — either comma-separated in <span class="font-mono">Vehicles</span> (e.g., <span class="font-mono">MH-48-AB-1122 (4W), MH-48-XY-7788 (2W)</span>) or in separate columns (<span class="font-mono">Vehicle1 / Vehicle1Type, Vehicle2 / Vehicle2Type</span>).`
                 }
@@ -4572,6 +4826,18 @@
         rows: [
           { Category: 'Parking & Traffic', Title: 'Visitor Parking Limit', Description: 'Visitors may park in earmarked bays for up to 12 hours.', Penalty: '₹500 fine' }
         ]
+      },
+      contacts: {
+        label: 'Emergency & Nearby Services',
+        file: 'Purandar_CHS_Contacts_Template.xlsx',
+        rows: [
+          { Category: 'Emergency', Name: 'Security Guard (Main Gate)', RoleOrService: '24x7 Gate Security', Phone: '9800000001', Address: 'Purandar CHS Main Gate', Notes: 'Available 24/7' },
+          { Category: 'Emergency', Name: 'Police Helpline', RoleOrService: 'Police Control Room', Phone: '112', Address: 'Local Police Station', Notes: 'Also dial 100' },
+          { Category: 'Emergency', Name: 'Fire Brigade', RoleOrService: 'Fire & Rescue', Phone: '101', Address: 'Nearest Fire Station', Notes: '24x7 Emergency' },
+          { Category: 'Emergency', Name: 'Ambulance Service', RoleOrService: 'Emergency Medical', Phone: '108', Address: 'Ambulance Service', Notes: 'Also dial 102' },
+          { Category: 'Medical', Name: 'Nearby Hospital', RoleOrService: '24x7 Casualty', Phone: '9800000002', Address: 'Station Road', Notes: 'Open 24 hours' },
+          { Category: 'Utility', Name: 'Society Plumber', RoleOrService: 'Water & Pipe Repairs', Phone: '9800000004', Address: 'On-Call', Notes: '8 AM - 9 PM' }
+        ]
       }
     };
 
@@ -4756,6 +5022,32 @@
           m.maintenance.status = status;
           if (r.LastPaidDate) m.maintenance.lastPaidDate = String(r.LastPaidDate).trim();
           updated++;
+        });
+      } else if (category === 'contacts') {
+        if (!Array.isArray(state.emergencyContacts)) state.emergencyContacts = [];
+        rows.forEach(r => {
+          const name = String(r.Name || r.name || '').trim();
+          const phone = String(r.Phone || r.Mobile || r.Contact || r.phone || '').trim();
+          if (!name || !phone) return;
+          const cat = String(r.Category || r.category || 'Emergency').trim();
+          const service = String(r.RoleOrService || r.Service || r.Role || r.service || '').trim();
+          const address = String(r.Address || r.address || '').trim();
+          const notes = String(r.Notes || r.notes || '').trim();
+          const existing = state.emergencyContacts.find(c => c.name.toLowerCase() === name.toLowerCase());
+          if (existing) {
+            existing.category = cat;
+            existing.service = service;
+            existing.phone = phone;
+            existing.address = address;
+            existing.notes = notes;
+            updated++;
+          } else {
+            state.emergencyContacts.push({
+              id: 'ec_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+              category: cat, name, service, phone, address, notes
+            });
+            added++;
+          }
         });
       } else if (category === 'committee') {
         if (!Array.isArray(state.committeeMembers)) state.committeeMembers = [];
