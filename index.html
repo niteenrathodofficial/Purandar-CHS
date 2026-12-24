@@ -368,6 +368,8 @@
     let firebaseConfirmation = null;
     let firebaseRecaptcha = null;
 
+    // Check URL deep link early so Google Sign-In redirect preserves ?action=pay
+    try { const _sp = new URLSearchParams(window.location.search); if (_sp.get('action') === 'pay') sessionStorage.setItem('purandar_pending_action', 'pay'); } catch (e) {}
     const STORAGE_KEY = 'purandar_chs_v1_state';
     const MONTHLY_RATE = 2500;
 
@@ -2294,10 +2296,28 @@
       document.getElementById('login-view').classList.add('hidden');
       appShell.classList.remove('hidden');
       updateShellUserUI();
-      currentView = 'dashboard';
+      let pendingAction = '';
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        pendingAction = sp.get('action') || sessionStorage.getItem('purandar_pending_action') || '';
+        if (pendingAction) {
+          sessionStorage.removeItem('purandar_pending_action');
+          if (sp.has('action')) {
+            sp.delete('action');
+            const qs = sp.toString();
+            history.replaceState({}, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash);
+          }
+        }
+      } catch (e) {}
+      currentView = (pendingAction === 'pay') ? 'my-flat' : 'dashboard';
       renderView();
       if (typeof initRealtimeDatabase === 'function' && !rtdbRef) initRealtimeDatabase();
       showToast(`Welcome back, ${user.name} (${user.flat})`, 'success');
+      if (pendingAction === 'pay') {
+        setTimeout(() => {
+          if (typeof openPayMyDuesModal === 'function') openPayMyDuesModal();
+        }, 350);
+      }
     }
 
     function logout() {
@@ -5512,7 +5532,7 @@
         </div>
 
         <div style="text-align:center;margin:22px 0 8px 0;">
-          <a href="https://purandar-chs.vercel.app" style="display:inline-block;background:#0f766e;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;padding:12px 26px;border-radius:10px;">Open ${society} Portal</a>
+          <a href="https://purandar-chs.vercel.app/?action=pay" style="display:inline-block;background:#0f766e;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;padding:12px 26px;border-radius:10px;">Pay Your Maintenance Now</a>
         </div>
       </td>
     </tr>
