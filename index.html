@@ -4673,6 +4673,55 @@
     // =========================================================================
     // MODALS (PAYMENTS, ADD/EDIT MEMBER, EDIT PERSONAL, ADD UPDATE, ADD EVENT)
     // =========================================================================
+    // Active state for the resident UPI payment modal
+    let payModalState = {
+      memberId: null,
+      amount: 0,
+      mode: 'app',         // 'app' | 'upi_id'
+      selectedApp: 'Google Pay',
+      payerUpiId: '',
+      upiVerified: false,
+      showUtrStep: false,
+      showQr: false
+    };
+
+    const UPI_APPS = [
+      { id: 'Google Pay', label: 'Google Pay', short: 'GPay', color: 'bg-blue-50 text-blue-700 border-blue-200', badgeBg: 'bg-blue-600 text-white', scheme: 'tez://upi/pay' },
+      { id: 'PhonePe', label: 'PhonePe', short: 'Pe', color: 'bg-purple-50 text-purple-700 border-purple-200', badgeBg: 'bg-purple-600 text-white', scheme: 'phonepe://pay' },
+      { id: 'Paytm', label: 'Paytm', short: 'Pm', color: 'bg-sky-50 text-sky-700 border-sky-200', badgeBg: 'bg-sky-500 text-white', scheme: 'paytmmp://pay' },
+      { id: 'BHIM UPI', label: 'BHIM UPI', short: 'BH', color: 'bg-emerald-50 text-emerald-700 border-emerald-200', badgeBg: 'bg-emerald-600 text-white', scheme: 'upi://pay' },
+      { id: 'Other UPI App', label: 'Other App', short: 'UPI', color: 'bg-slate-50 text-slate-700 border-slate-200', badgeBg: 'bg-slate-700 text-white', scheme: 'upi://pay' }
+    ];
+
+    const KNOWN_UPI_HANDLES = {
+      okaxis: 'Google Pay (Axis Bank)',
+      okhdfcbank: 'Google Pay (HDFC Bank)',
+      okicici: 'Google Pay (ICICI Bank)',
+      oksbi: 'Google Pay (SBI)',
+      ybl: 'PhonePe (Yes Bank)',
+      ibl: 'PhonePe (ICICI Bank)',
+      axl: 'PhonePe (Axis Bank)',
+      paytm: 'Paytm Payments Bank',
+      pthdfc: 'Paytm (HDFC Bank)',
+      ptsbi: 'Paytm (SBI)',
+      ptaxis: 'Paytm (Axis Bank)',
+      upi: 'BHIM / NPCI UPI',
+      apl: 'Amazon Pay (Axis Bank)',
+      yapl: 'Amazon Pay (Yes Bank)',
+      fbl: 'Federal Bank',
+      icici: 'ICICI Bank',
+      hdfcbank: 'HDFC Bank',
+      sbi: 'State Bank of India',
+      kotak: 'Kotak Mahindra Bank',
+      barodampay: 'Bank of Baroda'
+    };
+
+    function getUpiDeepLink(scheme, bank, amt, note) {
+      const base = scheme || 'upi://pay';
+      const params = `pa=${encodeURIComponent(bank.upiId)}&pn=${encodeURIComponent(bank.accountHolder || state.societyName)}&am=${encodeURIComponent(String(amt))}&cu=INR&tn=${encodeURIComponent(note)}`;
+      return `${base}?${params}`;
+    }
+
     function copySocietyUpiId() {
       const upiId = (state.societyBank && state.societyBank.upiId) || '';
       if (!upiId) return;
@@ -4680,88 +4729,274 @@
       showToast(`Copied Society UPI ID: ${upiId}`, 'success');
     }
 
+    function setPayModalMode(mode) {
+      payModalState.mode = mode;
+      renderPayMyDuesModal();
+    }
+
+    function selectPayUpiApp(appId) {
+      payModalState.selectedApp = appId;
+      renderPayMyDuesModal();
+    }
+
+    function togglePayModalQr() {
+      payModalState.showQr = !payModalState.showQr;
+      renderPayMyDuesModal();
+    }
+
+    function revealPayUtrStep() {
+      payModalState.showUtrStep = true;
+      renderPayMyDuesModal();
+      setTimeout(() => {
+        const inp = document.getElementById('pay-utr-input');
+        if (inp) inp.focus();
+      }, 60);
+    }
+
+    function appendUpiHandle(handle) {
+      const inp = document.getElementById('payer-upi-input');
+      if (!inp) return;
+      const base = inp.value.trim().split('@')[0];
+      inp.value = base ? `${base}${handle}` : '';
+      payModalState.payerUpiId = inp.value;
+      payModalState.upiVerified = false;
+      inp.focus();
+    }
+
+    function onPayerUpiInput(val) {
+      payModalState.payerUpiId = val;
+      if (payModalState.upiVerified) {
+        payModalState.upiVerified = false;
+        const statusEl = document.getElementById('payer-upi-status');
+        if (statusEl) statusEl.innerHTML = '';
+        const payBtn = document.getElementById('upi-id-pay-now-btn');
+        if (payBtn) payBtn.disabled = true;
+      }
+    }
+
+    function verifyPayerUpiId() {
+      const inp = document.getElementById('payer-upi-input');
+      const raw = (inp ? inp.value : payModalState.payerUpiId).trim().toLowerCase();
+      payModalState.payerUpiId = raw;
+      const upiRegex = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,64}$/;
+      if (!upiRegex.test(raw)) {
+        payModalState.upiVerified = false;
+        renderPayMyDuesModal();
+        showToast('Please enter a valid UPI ID (e.g. name@okaxis or mobile@ybl)', 'error');
+        return;
+      }
+      payModalState.upiVerified = true;
+      renderPayMyDuesModal();
+      const handle = raw.split('@')[1] || '';
+      const provider = KNOWN_UPI_HANDLES[handle];
+      showToast(provider ? `UPI ID verified (${provider})` : 'UPI ID format verified — ready to pay!', 'success');
+    }
+
+    function launchUpiPayment() {
+      const m = state.members.find(x => x.id === payModalState.memberId);
+      const bank = state.societyBank || {};
+      if (!m || !bank.upiId || !bank.upiId.trim()) return;
+      const amt = payModalState.amount;
+      const note = `Maintenance Flat ${m.flat}`;
+
+      let chosenApp = UPI_APPS.find(a => a.id === payModalState.selectedApp) || UPI_APPS[0];
+      let targetUrl = getUpiDeepLink(chosenApp.scheme, bank, amt, note);
+      if (payModalState.mode === 'upi_id') {
+        if (!payModalState.upiVerified) {
+          showToast('Please verify your UPI ID first.', 'error');
+          return;
+        }
+        targetUrl = getUpiDeepLink('upi://pay', bank, amt, note);
+      }
+
+      // Reveal Step 2 (UTR confirmation) right away so it's ready when the user returns from their UPI app
+      payModalState.showUtrStep = true;
+      renderPayMyDuesModal();
+
+      // Open the UPI app deep link
+      try {
+        window.location.href = targetUrl;
+      } catch (e) {}
+
+      // Fallback note on desktop where custom app schemes won't open
+      if (!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')) {
+        payModalState.showQr = true;
+        renderPayMyDuesModal();
+        showToast('On desktop? Scan the QR code with your phone UPI app, then enter the UTR below.', 'info');
+      }
+    }
+
+    function goToControlPanelFromPay() {
+      closeModal();
+      switchView('control-panel');
+    }
+
     function openPayMyDuesModal() {
-      const m = state.members.find(x => x.id === currentUser.id);
-      if (!m || m.maintenance.pending <= 0) return;
+      const authEmail = String((currentUser && (currentUser.authEmail || currentUser.email)) || '').trim().toLowerCase();
+      const m = state.members.find(x => x.id === currentUser.id)
+        || (authEmail ? state.members.find(x => String(x.email || '').trim().toLowerCase() === authEmail) : null)
+        || (currentUser.flat ? state.members.find(x => String(x.flat || '').trim().toUpperCase() === String(currentUser.flat || '').trim().toUpperCase()) : null);
+      if (!m || !m.maintenance || m.maintenance.pending <= 0) return;
+      payModalState = {
+        memberId: m.id,
+        amount: m.maintenance.pending,
+        mode: 'app',
+        selectedApp: 'Google Pay',
+        payerUpiId: '',
+        upiVerified: false,
+        showUtrStep: false,
+        showQr: false
+      };
+      renderPayMyDuesModal();
+    }
+
+    function renderPayMyDuesModal() {
+      const m = state.members.find(x => x.id === payModalState.memberId);
+      if (!m) return;
       const bank = state.societyBank || {};
       const hasUpi = Boolean(bank.upiId && bank.upiId.trim());
-      const amt = m.maintenance.pending;
+      const amt = payModalState.amount;
       const upiNote = `Maintenance Flat ${m.flat}`;
-      const upiDeepLink = hasUpi
-        ? `upi://pay?pa=${encodeURIComponent(bank.upiId)}&pn=${encodeURIComponent(bank.accountHolder || state.societyName)}&am=${encodeURIComponent(String(amt))}&cu=INR&tn=${encodeURIComponent(upiNote)}`
-        : '';
-      const qrImgUrl = hasUpi
-        ? `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(upiDeepLink)}`
-        : '';
+      const genericDeepLink = hasUpi ? getUpiDeepLink('upi://pay', bank, amt, upiNote) : '';
+      const qrImgUrl = hasUpi ? `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(genericDeepLink)}` : '';
+      const chosenApp = UPI_APPS.find(a => a.id === payModalState.selectedApp) || UPI_APPS[0];
+      const handle = (payModalState.payerUpiId || '').split('@')[1] || '';
+      const handleProvider = KNOWN_UPI_HANDLES[handle] || '';
+      const quickHandles = ['@okaxis', '@oksbi', '@okhdfcbank', '@okicici', '@ybl', '@paytm'];
 
       openModal(`
         <div class="p-5 sm:p-6 space-y-4">
-          <div class="flex items-center justify-between">
+          <div class="flex items-start justify-between gap-2">
             <div>
-              <h3 class="text-lg font-bold text-slate-900">Pay Maintenance via UPI Only</h3>
-              <p class="text-[11px] text-slate-500">Credits directly to the official ${escapeHtml(state.societyName)} bank account</p>
+              <h3 class="text-lg font-bold text-slate-900">Pay Maintenance (UPI)</h3>
+              <p class="text-[11px] text-slate-500">Credits directly to ${escapeHtml(state.societyName)} bank account</p>
             </div>
-            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+            <button onclick="closeModal()" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
           </div>
 
-          <div class="bg-brand-50 border border-brand-200 rounded-2xl p-4 flex items-center justify-between">
-            <div>
-              <p class="text-xs font-medium text-brand-800">Flat ${escapeHtml(m.flat)} • ${escapeHtml(m.name)}</p>
+          <div class="bg-brand-50 border border-brand-200 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-xs font-semibold text-brand-900 truncate">Flat ${escapeHtml(m.flat)} • ${escapeHtml(m.name)}</p>
               <p class="text-[11px] text-brand-700 mt-0.5">${m.maintenance.monthsPending} month(s) pending</p>
             </div>
-            <p class="text-2xl font-extrabold text-brand-900">${formatINR(amt)}</p>
+            <p class="text-2xl font-extrabold text-brand-900 shrink-0">${formatINR(amt)}</p>
           </div>
 
-          ${hasUpi ? `
-            <div class="bg-emerald-50/80 border border-emerald-200 rounded-2xl p-4 space-y-3">
-              <div class="flex flex-col sm:flex-row items-center gap-4">
-                <div class="bg-white p-2 rounded-xl border border-emerald-200 shrink-0">
-                  <img src="${qrImgUrl}" alt="Society UPI QR Code" class="w-28 h-28 object-contain" />
-                </div>
-                <div class="text-xs space-y-1 flex-1 min-w-0">
-                  <p class="font-bold text-emerald-900 uppercase tracking-wide text-[10px]">Credited To Society Account Only</p>
-                  <p class="font-bold text-slate-900 truncate">${escapeHtml(bank.accountHolder || state.societyName)}</p>
-                  ${bank.bankName ? `<p class="text-slate-700">${escapeHtml(bank.bankName)}${bank.branch ? ` (${escapeHtml(bank.branch)})` : ''}</p>` : ''}
-                  ${bank.accountNumber ? `<p class="text-slate-700 font-mono">A/C: ${escapeHtml(bank.accountNumber)}${bank.ifsc ? ` • IFSC: ${escapeHtml(bank.ifsc)}` : ''}</p>` : ''}
-                  <div class="flex items-center gap-2 pt-1">
-                    <span class="font-mono font-bold text-emerald-800 bg-white px-2 py-0.5 rounded border border-emerald-200 truncate">${escapeHtml(bank.upiId)}</span>
-                    <button type="button" onclick="copySocietyUpiId()" class="text-[11px] font-semibold text-emerald-700 hover:underline shrink-0">Copy</button>
-                  </div>
-                </div>
+          ${!hasUpi ? `
+            <div class="bg-amber-50 border border-amber-300 rounded-2xl p-4 text-xs text-amber-900 space-y-2.5">
+              <div>
+                <p class="font-bold flex items-center gap-1.5"><i data-lucide="alert-triangle" class="w-4 h-4 shrink-0"></i> Society UPI ID not configured yet</p>
+                <p class="mt-1">Add the official Society Bank Account &amp; UPI ID in <strong>Control Panel</strong> before completing UPI payments.</p>
               </div>
-              <a href="${upiDeepLink}" class="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition">
-                <i data-lucide="smartphone" class="w-4 h-4"></i> Open GPay / PhonePe / Paytm (${formatINR(amt)})
-              </a>
+              ${isAdmin() ? `
+                <button type="button" onclick="goToControlPanelFromPay()" class="w-full py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5">
+                  <i data-lucide="settings" class="w-3.5 h-3.5"></i> Configure Society UPI Now
+                </button>
+              ` : ''}
             </div>
           ` : `
-            <div class="bg-amber-50 border border-amber-300 rounded-2xl p-4 text-xs text-amber-900">
-              <p class="font-bold flex items-center gap-1.5"><i data-lucide="alert-triangle" class="w-4 h-4"></i> Society UPI ID not configured yet</p>
-              <p class="mt-1">Please ask the Committee Admin to add the official Society Bank Account &amp; UPI ID in <strong>Control Panel</strong> before completing UPI payments.</p>
+            <!-- Paying To Summary -->
+            <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+              <div class="min-w-0">
+                <p class="text-[10px] font-bold uppercase tracking-wide text-emerald-800">Paying To</p>
+                <p class="font-semibold text-slate-900 truncate">${escapeHtml(bank.accountHolder || state.societyName)}</p>
+                <p class="font-mono text-[11px] text-emerald-800 truncate">${escapeHtml(bank.upiId)}</p>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="copySocietyUpiId()" class="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 text-emerald-700 font-semibold text-[11px] hover:bg-emerald-50">Copy</button>
+                <button type="button" onclick="togglePayModalQr()" class="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 text-emerald-700 font-semibold text-[11px] hover:bg-emerald-50">${payModalState.showQr ? 'Hide QR' : 'QR'}</button>
+              </div>
             </div>
+
+            ${payModalState.showQr ? `
+              <div class="flex flex-col items-center justify-center bg-white border border-slate-200 rounded-2xl p-3 gap-1.5">
+                <img src="${qrImgUrl}" alt="Society UPI QR Code" class="w-36 h-36 object-contain" />
+                <p class="text-[11px] text-slate-500">Scan with any UPI app to pay <strong>${formatINR(amt)}</strong></p>
+              </div>
+            ` : ''}
+
+            <!-- Segmented Tabs: UPI App vs Enter UPI ID -->
+            <div class="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl">
+              <button type="button" onclick="setPayModalMode('app')" class="py-2 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5 ${payModalState.mode === 'app' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}">
+                <i data-lucide="smartphone" class="w-3.5 h-3.5"></i> UPI App
+              </button>
+              <button type="button" onclick="setPayModalMode('upi_id')" class="py-2 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5 ${payModalState.mode === 'upi_id' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}">
+                <i data-lucide="at-sign" class="w-3.5 h-3.5"></i> Enter UPI ID
+              </button>
+            </div>
+
+            ${payModalState.mode === 'app' ? `
+              <div class="space-y-3">
+                <p class="text-xs font-semibold text-slate-600">Select a UPI app on your phone:</p>
+                <div class="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                  ${UPI_APPS.map(app => {
+                    const selected = payModalState.selectedApp === app.id;
+                    return `
+                      <button type="button" onclick="selectPayUpiApp('${app.id}')" class="relative flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border-2 transition ${selected ? 'border-brand-600 bg-brand-50/70 shadow-sm' : 'border-slate-200 bg-white hover:border-slate-300'}">
+                        ${selected ? '<span class="absolute top-1 right-1 w-4 h-4 rounded-full bg-brand-600 text-white flex items-center justify-center text-[10px] font-bold">✓</span>' : ''}
+                        <span class="w-9 h-9 rounded-full ${app.badgeBg} flex items-center justify-center text-xs font-extrabold">${app.short}</span>
+                        <span class="text-[11px] font-semibold text-slate-800 leading-tight text-center">${app.label}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+                <button type="button" onclick="launchUpiPayment()" class="w-full py-3 px-4 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-bold transition shadow-sm flex items-center justify-center gap-2">
+                  <i data-lucide="external-link" class="w-4 h-4"></i> Pay ${formatINR(amt)} via ${chosenApp.label}
+                </button>
+              </div>
+            ` : `
+              <div class="space-y-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1.5">Enter your UPI ID</label>
+                  <div class="flex gap-2">
+                    <input id="payer-upi-input" type="text" value="${escapeHtml(payModalState.payerUpiId)}" oninput="onPayerUpiInput(this.value)" placeholder="example@okaxis" autocapitalize="none" autocorrect="off" spellcheck="false" class="flex-1 min-w-0 px-3 py-2.5 text-sm rounded-xl border ${payModalState.upiVerified ? 'border-emerald-400 bg-emerald-50/40' : 'border-slate-300'} outline-none focus:ring-2 focus:ring-brand-500 font-mono" />
+                    <button type="button" onclick="verifyPayerUpiId()" class="px-4 py-2.5 rounded-xl text-xs font-bold ${payModalState.upiVerified ? 'bg-emerald-600 text-white' : 'bg-slate-900 hover:bg-slate-800 text-white'} shrink-0 transition">
+                      ${payModalState.upiVerified ? '✓ Verified' : 'Verify'}
+                    </button>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5 mt-2">
+                    ${quickHandles.map(h => `<button type="button" onclick="appendUpiHandle('${h}')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-mono text-slate-700 transition">${h}</button>`).join('')}
+                  </div>
+                  <div id="payer-upi-status" class="mt-2">
+                    ${payModalState.upiVerified ? `
+                      <p class="text-[11px] font-semibold text-emerald-700 flex items-center gap-1">
+                        <i data-lucide="badge-check" class="w-3.5 h-3.5 shrink-0"></i>
+                        UPI ID format verified${handleProvider ? ` • ${escapeHtml(handleProvider)}` : ''}
+                      </p>
+                    ` : `
+                      <p class="text-[11px] text-slate-400">Validate your UPI ID, then tap Pay Now to open your UPI app and complete the transfer.</p>
+                    `}
+                  </div>
+                </div>
+                <button id="upi-id-pay-now-btn" type="button" onclick="launchUpiPayment()" ${!payModalState.upiVerified ? 'disabled' : ''} class="w-full py-3 px-4 rounded-xl bg-brand-700 hover:bg-brand-800 disabled:opacity-45 disabled:cursor-not-allowed text-white text-sm font-bold transition shadow-sm flex items-center justify-center gap-2">
+                  <i data-lucide="shield-check" class="w-4 h-4"></i> Pay ${formatINR(amt)} Now
+                </button>
+              </div>
+            `}
+
+            <!-- Step 2: Confirm UTR (appears after clicking Pay Now or tapping link) -->
+            ${payModalState.showUtrStep ? `
+              <div class="border-t border-slate-200 pt-3.5 space-y-2.5">
+                <div class="bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 text-[11px] text-sky-900">
+                  After completing <strong>${formatINR(amt)}</strong> in your UPI app, enter the 12-digit UTR / Ref number below to update the ledger &amp; get your receipt.
+                </div>
+                <input type="hidden" id="pay-upi-app" value="${escapeHtml(payModalState.mode === 'upi_id' ? `UPI ID (${payModalState.payerUpiId})` : chosenApp.label + ' (UPI)')}" />
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">UPI Transaction / UTR Reference No. *</label>
+                  <input id="pay-utr-input" type="text" placeholder="Enter 12-digit UPI UTR / Ref number" class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-brand-500 font-mono" />
+                </div>
+                <div class="flex gap-2 pt-1">
+                  <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 hover:bg-slate-50">Cancel</button>
+                  <button type="button" onclick="confirmPayment('${m.id}', ${amt})" class="flex-1 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">Confirm &amp; Download Receipt</button>
+                </div>
+              </div>
+            ` : `
+              <div class="flex items-center justify-between pt-1 text-xs">
+                <button type="button" onclick="revealPayUtrStep()" class="font-semibold text-brand-700 hover:underline">Already paid? Enter UTR</button>
+                <button type="button" onclick="closeModal()" class="px-3.5 py-2 rounded-xl font-medium text-slate-500 hover:bg-slate-100">Cancel</button>
+              </div>
+            `}
           `}
-
-          <div class="space-y-3 pt-1">
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">UPI App Used (UPI Only)</label>
-              <select id="pay-upi-app" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-brand-500">
-                <option value="Google Pay (UPI)">Google Pay (UPI)</option>
-                <option value="PhonePe (UPI)">PhonePe (UPI)</option>
-                <option value="Paytm (UPI)">Paytm (UPI)</option>
-                <option value="BHIM UPI">BHIM UPI</option>
-                <option value="Other UPI App">Other UPI App</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">UPI Transaction / UTR Reference No. *</label>
-              <input id="pay-utr-input" type="text" placeholder="Enter 12-digit UPI UTR / Ref number" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-brand-500 font-mono" />
-              <p class="text-[11px] text-slate-400 mt-1">After completing the transfer to the Society account above, enter the UTR number to settle &amp; update the database in real time.</p>
-            </div>
-          </div>
-
-          <div class="flex justify-end gap-2 pt-2">
-            <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-sm font-medium border border-slate-200 hover:bg-slate-50">Cancel</button>
-            <button onclick="confirmPayment('${m.id}', ${amt})" ${!hasUpi ? 'disabled' : ''} class="px-5 py-2 rounded-xl text-sm font-semibold bg-brand-700 hover:bg-brand-800 disabled:opacity-50 disabled:cursor-not-allowed text-white">Confirm UPI Payment</button>
-          </div>
         </div>
       `);
     }
@@ -4851,6 +5086,7 @@
         amount: amt,
         mode: 'UPI',
         upiApp,
+        payerUpiId: (typeof payModalState !== 'undefined' && payModalState.mode === 'upi_id' && payModalState.payerUpiId) ? payModalState.payerUpiId : '',
         utr,
         month: monthLabel,
         receipt,
