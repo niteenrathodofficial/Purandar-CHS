@@ -4639,6 +4639,28 @@
           </div>
         </div>
 
+        <!-- Free 1-Click Auto-Email Reminders (Google Apps Script) -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="send" class="w-4 h-4 text-brand-700"></i> Auto-Email Payment Reminders (Free via Gmail)
+              </h3>
+              <p class="text-xs text-slate-500 mt-0.5">Send real one-click payment reminders to all pending flats using your society Gmail (up to 100 emails/day free).</p>
+            </div>
+            <button type="button" onclick="copyAppsScriptCode()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-800 text-xs font-semibold">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copy Setup Script
+            </button>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="cfg-apps-script-url" type="url" value="${escapeHtml(getAppsScriptUrl())}" placeholder="https://script.google.com/macros/s/XXXX/exec" class="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-brand-500 font-mono" />
+            <button type="button" onclick="saveReminderConfig()" class="px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold shrink-0">Save URL</button>
+          </div>
+          <p class="text-[11px] text-slate-500 leading-relaxed">
+            <strong>3-step setup:</strong> (1) Open <strong>script.google.com</strong> logged into <strong>purandar.awing@gmail.com</strong> &rarr; New Project &rarr; paste the copied script. (2) Click <strong>Deploy &rarr; New deployment &rarr; Web app</strong> (Execute as: <em>Me</em>, Access: <em>Anyone</em>). (3) Copy the Web App URL and paste it above.
+          </p>
+        </div>
+
         <!-- Section Visibility Matrix -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
           <div class="p-5 border-b border-slate-100">
@@ -5414,7 +5436,7 @@
       const upiLine = bank.upiId
         ? `\nPay via UPI Only: ${bank.upiId}` + (bank.bankName ? `\nAccount: ${bank.accountHolder || state.societyName} | ${bank.bankName}${bank.accountNumber ? ' A/C ' + bank.accountNumber : ''}${bank.ifsc ? ' | IFSC ' + bank.ifsc : ''}` : '')
         : `\nPlease pay via UPI through the ${state.societyName} portal.`;
-      return `Dear ${m.name} (Flat ${m.flat}),\n\nThis is a friendly reminder from ${state.societyName} that your maintenance due of ${formatINR(m.maintenance.pending)} (${m.maintenance.monthsPending} month(s)) is currently pending.${upiLine}\n\nAfter payment, please confirm your UPI UTR reference in the portal for instant receipt.\n\nThank you,\nManaging Committee — ${state.societyName}`;
+      return `Dear ${m.name} (Flat ${m.flat}),\n\nThis is a friendly reminder from ${state.societyName} that your maintenance due of ${formatINR(m.maintenance.pending)} (${m.maintenance.monthsPending} month(s)) is currently pending.${upiLine}\n\nAfter payment, please share the UPI payment screenshot with the Managing Committee for verification and your official PDF receipt.\n\nThank you,\nManaging Committee — ${state.societyName}`;
     }
 
     function logReminderEntry(m, channel) {
@@ -5439,20 +5461,158 @@
       return rec;
     }
 
-    function triggerReminderChannel(memberId, channel) {
+    function getReminderRecipients(m) {
+      const phones = [];
+      const emails = [];
+      const cleanPhone = p => {
+        const d = String(p || '').replace(/\D/g, '').slice(-10);
+        return (d.length === 10 && !/^0+$/.test(d)) ? d : '';
+      };
+      const cleanEmail = e => {
+        const s = String(e || '').trim();
+        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) ? s : '';
+      };
+      const op = cleanPhone(m.phone);
+      if (op) phones.push({ role: 'Owner', number: op });
+      const oe = cleanEmail(m.email);
+      if (oe) emails.push({ role: 'Owner', address: oe });
+      if (m.occupancy === 'Rented' && m.tenant) {
+        const tp = cleanPhone(m.tenant.phone);
+        if (tp && tp !== op) phones.push({ role: 'Tenant', number: tp });
+        const te = cleanEmail(m.tenant.email);
+        if (te && te.toLowerCase() !== oe.toLowerCase()) emails.push({ role: 'Tenant', address: te });
+      }
+      return { phones, emails };
+    }
+
+    function getAppsScriptUrl() {
+      return String((state.reminderConfig && state.reminderConfig.appsScriptUrl) || '').trim();
+    }
+
+    function saveReminderConfig() {
+      const inp = document.getElementById('cfg-apps-script-url');
+      if (!inp) return;
+      const url = inp.value.trim();
+      if (url && !/^https:\/\/script\.google\.com\/macros\/s\//i.test(url)) {
+        showToast('Please paste a valid Google Apps Script Web App URL (https://script.google.com/macros/s/...).', 'error');
+        return;
+      }
+      state.reminderConfig = state.reminderConfig || {};
+      state.reminderConfig.appsScriptUrl = url;
+      saveState();
+      showToast(url ? 'Auto-Email Reminder URL saved to database!' : 'Auto-Email Reminder URL cleared.', 'success');
+      if (currentView === 'control-panel') renderView();
+    }
+
+    function copyAppsScriptCode() {
+      const code = [
+        'function doPost(e) {',
+        '  try {',
+        '    var data = JSON.parse(e.postData.contents);',
+        '    var items = data.items || [];',
+        '    var sent = 0, failed = [];',
+        '    items.forEach(function(item) {',
+        '      try {',
+        '        MailApp.sendEmail({',
+        '          to: item.to,',
+        '          subject: item.subject,',
+        '          body: item.body,',
+        '          name: data.senderName || "Purandar CHS Committee"',
+        '        });',
+        '        sent++;',
+        '      } catch (err) { failed.push(item.flat + ": " + err.message); }',
+        '    });',
+        '    return ContentService.createTextOutput(JSON.stringify({ ok: true, sent: sent, failed: failed }))',
+        '      .setMimeType(ContentService.MimeType.JSON);',
+        '  } catch (err) {',
+        '    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: err.message }))',
+        '      .setMimeType(ContentService.MimeType.JSON);',
+        '  }',
+        '}'
+      ].join('\n');
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(code).then(() => showToast('Google Apps Script copied! Paste it into script.google.com.', 'success')).catch(() => showToast('Could not copy automatically.', 'error'));
+      }
+    }
+
+    async function sendAutoEmails(membersList, btnId = '') {
+      const scriptUrl = getAppsScriptUrl();
+      if (!scriptUrl) {
+        showToast('Setup required: Paste your free Google Apps Script URL in Control Panel → Auto-Email Reminders.', 'info');
+        return;
+      }
+      const items = [];
+      const skipped = [];
+      membersList.forEach(m => {
+        const { emails } = getReminderRecipients(m);
+        if (!emails.length) {
+          skipped.push(m.flat);
+          return;
+        }
+        items.push({
+          memberId: m.id,
+          flat: m.flat,
+          to: emails.map(x => x.address).join(','),
+          subject: `${state.societyName} — Maintenance Payment Reminder (Flat ${m.flat})`,
+          body: buildReminderMessage(m)
+        });
+      });
+      if (!items.length) {
+        showToast('None of the selected pending flats have a valid email ID saved. Please add email IDs in Edit Flat.', 'error');
+        return;
+      }
+      const btn = btnId ? document.getElementById(btnId) : null;
+      const origTxt = btn ? btn.innerHTML : '';
+      if (btn) { btn.disabled = true; btn.innerHTML = 'Sending emails...'; }
+      try {
+        await fetch(scriptUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ senderName: `${state.societyName} Committee`, items })
+        });
+        items.forEach(it => {
+          const mem = state.members.find(x => x.id === it.memberId);
+          if (mem) logReminderEntry(mem, 'Auto Email');
+        });
+        const skipNote = skipped.length ? ` (${skipped.length} skipped — no email: ${skipped.slice(0, 5).join(', ')}${skipped.length > 5 ? '...' : ''})` : '';
+        showToast(`Dispatched ${items.length} real email reminder(s) via Gmail!${skipNote}`, 'success');
+        closeModal();
+        renderView();
+      } catch (err) {
+        showToast('Auto-email request failed. Check your Apps Script deployment URL.', 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = origTxt; }
+      }
+    }
+
+    function sendAutoEmailSingle(memberId) {
+      const m = state.members.find(x => x.id === memberId);
+      if (!m) return;
+      sendAutoEmails([m], 'btn-auto-email-single');
+    }
+
+    function sendAutoEmailBulk() {
+      const pending = state.members.filter(m => m.maintenance.pending > 0);
+      sendAutoEmails(pending, 'btn-auto-email-bulk');
+    }
+
+    function triggerReminderChannel(memberId, channel, overridePhone = '') {
       const m = state.members.find(x => x.id === memberId);
       if (!m) return;
       const msg = buildReminderMessage(m);
-      const phoneClean = String(m.phone || '').replace(/\D/g, '').slice(-10);
+      const { phones, emails } = getReminderRecipients(m);
+      const phoneClean = overridePhone ? String(overridePhone).replace(/\D/g, '').slice(-10) : (phones[0] ? phones[0].number : '');
       if (channel === 'WhatsApp') {
-        if (!phoneClean) { showToast('No mobile number saved for this member.', 'error'); return; }
+        if (!phoneClean) { showToast('No valid 10-digit mobile number saved for this flat.', 'error'); return; }
         window.open(`https://wa.me/91${phoneClean}?text=${encodeURIComponent(msg)}`, '_blank');
       } else if (channel === 'Email') {
-        if (!m.email) { showToast('No email address saved for this member.', 'error'); return; }
+        if (!emails.length) { showToast('No valid email address saved for this flat. Update it in Edit Flat.', 'error'); return; }
+        const toList = emails.map(e => e.address).join(',');
         const subject = `${state.societyName} — Maintenance Payment Reminder (Flat ${m.flat})`;
-        window.open(`mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(msg)}`, '_blank');
+        window.open(`mailto:${encodeURIComponent(toList)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(msg)}`, '_blank');
       } else if (channel === 'SMS') {
-        if (!phoneClean) { showToast('No mobile number saved for this member.', 'error'); return; }
+        if (!phoneClean) { showToast('No valid 10-digit mobile number saved for this flat.', 'error'); return; }
         window.open(`sms:+91${phoneClean}?body=${encodeURIComponent(msg)}`, '_blank');
       } else if (channel === 'Copy') {
         if (navigator.clipboard) navigator.clipboard.writeText(msg).catch(() => {});
@@ -5475,13 +5635,28 @@
             </div>
             <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
           </div>
-          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700 whitespace-pre-line font-sans leading-relaxed max-h-48 overflow-y-auto">${escapeHtml(msg)}</div>
+          ${(() => {
+            const { phones, emails } = getReminderRecipients(m);
+            const hasAuto = !!getAppsScriptUrl();
+            return `
+              <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl px-3 py-2 text-[11px] space-y-1">
+                <p><strong class="text-slate-700">Mobile:</strong> ${phones.length ? phones.map(p => `${escapeHtml(p.role)}: +91 ${escapeHtml(p.number)}`).join(' • ') : '<span class="text-rose-600 font-semibold">Missing (update in Edit Flat)</span>'}</p>
+                <p><strong class="text-slate-700">Email:</strong> ${emails.length ? emails.map(e => `${escapeHtml(e.role)}: ${escapeHtml(e.address)}`).join(' • ') : '<span class="text-rose-600 font-semibold">Missing (update in Edit Flat)</span>'}</p>
+              </div>
+              ${hasAuto && emails.length ? `
+                <button id="btn-auto-email-single" type="button" onclick="sendAutoEmailSingle('${m.id}')" class="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold shadow-sm transition">
+                  <i data-lucide="send" class="w-4 h-4"></i> Send Auto Email (1-Click via Gmail)
+                </button>
+              ` : ''}
+            `;
+          })()}
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700 whitespace-pre-line font-sans leading-relaxed max-h-40 overflow-y-auto">${escapeHtml(msg)}</div>
           <div class="grid grid-cols-2 gap-2.5">
             <button onclick="triggerReminderChannel('${m.id}', 'WhatsApp')" class="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
               <i data-lucide="message-circle" class="w-4 h-4"></i> Send WhatsApp
             </button>
             <button onclick="triggerReminderChannel('${m.id}', 'Email')" class="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition">
-              <i data-lucide="mail" class="w-4 h-4"></i> Send Email
+              <i data-lucide="mail" class="w-4 h-4"></i> Open Email App
             </button>
             <button onclick="triggerReminderChannel('${m.id}', 'SMS')" class="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold transition">
               <i data-lucide="smartphone" class="w-4 h-4"></i> Send SMS
@@ -5506,10 +5681,27 @@
           <div class="flex items-center justify-between">
             <div>
               <h3 class="text-lg font-bold text-slate-900">Remind All Pending Flats (${pending.length})</h3>
-              <p class="text-xs text-slate-500">Click WhatsApp/Email on each flat or log all reminders to the database.</p>
+              <p class="text-xs text-slate-500">Send real emails to all pending flats in one click, or trigger WhatsApp/SMS per flat.</p>
             </div>
             <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
           </div>
+          ${(() => {
+            const withEmail = pending.filter(m => getReminderRecipients(m).emails.length > 0).length;
+            const hasAuto = !!getAppsScriptUrl();
+            return `
+              <div class="p-3.5 rounded-xl border ${hasAuto ? 'bg-brand-50 border-brand-200' : 'bg-amber-50 border-amber-200'} space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="text-xs">
+                    <p class="font-bold text-slate-900">1-Click Auto Email (${withEmail}/${pending.length} flats have email)</p>
+                    <p class="text-[11px] text-slate-600">${hasAuto ? 'Connected to your free Google Apps Script (Gmail).' : 'Paste your free Google Apps Script URL in Control Panel → Auto-Email Reminders.'}</p>
+                  </div>
+                  <button id="btn-auto-email-bulk" type="button" onclick="sendAutoEmailBulk()" class="px-3.5 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold shadow-sm transition shrink-0">
+                    ${hasAuto ? `Auto-Send All (${withEmail})` : 'Setup Auto Email'}
+                  </button>
+                </div>
+              </div>
+            `;
+          })()}
           <div class="divide-y divide-slate-100 border border-slate-200 rounded-xl max-h-64 overflow-y-auto">
             ${pending.map(m => `
               <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
