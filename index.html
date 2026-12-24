@@ -1131,6 +1131,7 @@
 
     // Zero-cost inline SVG icons for high-volume Directory & Maintenance loops (eliminates ~2,000 lucide.createIcons DOM replacements per tab switch!)
     const FAST_ICON_PATHS = {
+      'pencil': '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
       'phone': '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
       'mail': '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
       'layers': '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
@@ -4593,40 +4594,46 @@
               <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> Add Committee Member
             </button>
           </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left text-sm">
-              <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                <tr>
-                  <th class="py-3 px-5">Member &amp; Designation</th>
-                  <th class="py-3 px-4">Flat</th>
-                  <th class="py-3 px-4">Contact Details</th>
-                  <th class="py-3 px-5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100">
-                ${(state.committeeMembers || []).length ? state.committeeMembers.map(cm => `
-                  <tr class="hover:bg-slate-50/60">
-                    <td class="py-3.5 px-5">
-                      <p class="font-bold text-slate-900">${escapeHtml(cm.name)}</p>
-                      <span class="inline-flex mt-0.5 text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-100 text-amber-800">${escapeHtml(cm.designation)}</span>
-                    </td>
-                    <td class="py-3.5 px-4 text-xs font-semibold text-slate-700">${escapeHtml(cm.flat || '—')}</td>
-                    <td class="py-3.5 px-4 text-xs text-slate-600">
-                      <p class="font-medium text-slate-800">${escapeHtml(formatPhone(cm.phone))}</p>
-                      <p class="text-[11px] text-slate-500">${escapeHtml(cm.email || '—')}</p>
-                    </td>
-                    <td class="py-3.5 px-5 text-right">
-                      <div class="inline-flex items-center gap-1.5">
-                        <button type="button" onclick="openCommitteeMemberModal('${cm.id}')" class="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700">Edit</button>
-                        <button type="button" onclick="deleteCommitteeMember('${cm.id}')" class="p-1.5 rounded-lg hover:bg-rose-50 text-rose-500" title="Remove Committee Member">
-                          <i data-lucide="trash-2" class="w-4 h-4"></i>
-                        </button>
+          <!-- Responsive Card Grid (zero horizontal scroll on mobile & desktop) -->
+          <div class="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
+            ${(state.committeeMembers || []).length ? state.committeeMembers.map(cm => {
+              const initials = String(cm.name || 'CM').replace(/^(Mr\.|Mrs\.|Ms\.|Dr\.)\s*/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'CM';
+              const telHref = String(cm.phone || '').replace(/[^0-9+]/g, '');
+              return `
+                <div class="rounded-2xl border border-slate-200/90 bg-slate-50/50 hover:border-brand-200 p-4 flex flex-col justify-between gap-3 transition">
+                  <div class="space-y-2.5">
+                    <div class="flex items-start gap-3">
+                      <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 font-bold text-xs flex items-center justify-center shrink-0">${escapeHtml(initials)}</div>
+                      <div class="min-w-0 flex-1">
+                        <p class="text-sm font-bold text-slate-900 leading-snug">${escapeHtml(cm.name)}</p>
+                        <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                          <span class="inline-flex text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-amber-100 text-amber-800">${escapeHtml(cm.designation)}</span>
+                          <span class="inline-flex text-[10px] font-semibold px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700">Flat ${escapeHtml(cm.flat || '—')}</span>
+                        </div>
                       </div>
-                    </td>
-                  </tr>
-                `).join('') : '<tr><td colspan="4" class="py-6 text-center text-xs text-slate-500">No committee members added yet.</td></tr>'}
-              </tbody>
-            </table>
+                    </div>
+                    <div class="pt-2 border-t border-slate-200/70 space-y-1 text-xs">
+                      <a href="tel:${escapeHtml(telHref)}" class="flex items-center gap-2 font-semibold text-slate-800 hover:text-brand-700">
+                        ${fastIcon('phone', 'w-3.5 h-3.5 text-brand-700 shrink-0')}
+                        <span>${escapeHtml(formatPhone(cm.phone))}</span>
+                      </a>
+                      <div class="flex items-center gap-2 text-slate-500 min-w-0">
+                        ${fastIcon('mail', 'w-3.5 h-3.5 text-slate-400 shrink-0')}
+                        <span class="truncate break-all">${escapeHtml(cm.email || 'No email added')}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2 pt-1">
+                    <button type="button" onclick="openCommitteeMemberModal('${cm.id}')" class="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition">
+                      ${fastIcon('pencil', 'w-3.5 h-3.5')} Edit
+                    </button>
+                    <button type="button" onclick="deleteCommitteeMember('${cm.id}')" class="inline-flex items-center justify-center gap-1 py-2 px-3 rounded-xl bg-rose-50 border border-rose-200/70 hover:bg-rose-100 text-xs font-semibold text-rose-600 transition" title="Remove Committee Member">
+                      ${fastIcon('trash-2', 'w-3.5 h-3.5')} Remove
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('') : '<div class="col-span-full py-6 text-center text-xs text-slate-500">No committee members added yet.</div>'}
           </div>
         </div>
 
