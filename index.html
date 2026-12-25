@@ -2872,52 +2872,7 @@
             </div>
           ` : ''}
 
-          ${isCommittee() ? (() => {
-          const nowD = new Date();
-          const curY = nowD.getFullYear();
-          const curM = nowD.getMonth();
-          const monthLabel = nowD.toLocaleString('en-IN', { month: 'short', year: 'numeric' });
-          const dueAgreements = (state.members || [])
-            .filter(m => m.occupancy === 'Rented' && m.tenant && m.tenant.leaseEnd)
-            .map(m => ({ m, tl: getLeaseTimeline(m.tenant.leaseStart, m.tenant.leaseEnd) }))
-            .filter(x => {
-              if (!x.tl) return false;
-              return x.tl.daysLeft <= 90;
-            })
-            .sort((a, b) => a.tl.daysLeft - b.tl.daysLeft);
-          return `
-            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
-              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <div>
-                  <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-                    <i data-lucide="calendar-clock" class="w-4 h-4 text-amber-600"></i>
-                    Upcoming Agreement Renewals (Next 3 Months &amp; Expired)
-                  </h3>
-                  <p class="text-[11px] text-slate-500 mt-0.5">Rented flats expiring in the next 3 months (90 days) or already expired.</p>
-                </div>
-                <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${dueAgreements.length ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}">${dueAgreements.length} ${dueAgreements.length === 1 ? 'Flat' : 'Flats'}</span>
-              </div>
-              ${dueAgreements.length ? `
-                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
-                  ${dueAgreements.slice(0, 9).map(({ m, tl }) => `
-                    <div class="flex items-center justify-between gap-2.5 p-2.5 rounded-xl border ${tl.daysLeft < 0 ? 'bg-rose-50/50 border-rose-200' : 'bg-amber-50/40 border-amber-200/80'}">
-                      <div class="min-w-0">
-                        <p class="text-xs font-bold text-slate-900 truncate">Flat ${escapeHtml(m.flat)} &bull; ${escapeHtml(m.name)}</p>
-                        <p class="text-[11px] text-slate-600 truncate">Tenant: ${escapeHtml(m.tenant.name || '—')} &bull; Ends ${formatDateReadable(m.tenant.leaseEnd)}</p>
-                        <span class="inline-flex mt-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${tl.badgeClass}">${escapeHtml(tl.label)}</span>
-                      </div>
-                      ${hasPerm('canAgreementReminder') ? `
-                        <button type="button" onclick="openLeaseReminderModal('${m.id}')" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-[11px] font-semibold transition">Remind</button>
-                      ` : ''}
-                    </div>
-                  `).join('')}
-                </div>
-              ` : '<p class="text-xs text-emerald-700 font-medium py-3 text-center">No rental agreements expiring in the next 3 months!</p>'}
-            </div>
-          `;
-        })() : ''}
-
-        <!-- Pinned Daily Updates & Upcoming Events -->
+          <!-- Pinned Daily Updates & Upcoming Events -->
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
             ${canSee('showDailyUpdates') ? `
               <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
@@ -3124,6 +3079,51 @@
             </div>
           </div>
         </div>
+
+        ${isCommittee() ? (() => {
+          const nowD = new Date();
+          const curY = nowD.getFullYear();
+          const curM = nowD.getMonth();
+          const monthLabel = nowD.toLocaleString('en-IN', { month: 'short', year: 'numeric' });
+          const dueAgreements = (state.members || [])
+            .filter(m => m.occupancy === 'Rented' && m.tenant && m.tenant.leaseEnd)
+            .map(m => ({ m, tl: getLeaseTimeline(m.tenant.leaseStart, m.tenant.leaseEnd) }))
+            .filter(x => {
+              if (!x.tl) return false;
+              return x.tl.daysLeft <= 90;
+            })
+            .sort((a, b) => a.tl.daysLeft - b.tl.daysLeft);
+          return `
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <i data-lucide="calendar-clock" class="w-4 h-4 text-amber-600"></i>
+                    Upcoming Agreement Renewals (Next 3 Months &amp; Expired)
+                  </h3>
+                  <p class="text-[11px] text-slate-500 mt-0.5">Rented flats expiring in the next 3 months (90 days) or already expired.</p>
+                </div>
+                <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${dueAgreements.length ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}">${dueAgreements.length} ${dueAgreements.length === 1 ? 'Flat' : 'Flats'}</span>
+              </div>
+              ${dueAgreements.length ? `
+                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                  ${dueAgreements.slice(0, 9).map(({ m, tl }) => `
+                    <div class="flex items-center justify-between gap-2.5 p-2.5 rounded-xl border ${tl.daysLeft < 0 ? 'bg-rose-50/50 border-rose-200' : 'bg-amber-50/40 border-amber-200/80'}">
+                      <div class="min-w-0">
+                        <p class="text-xs font-bold text-slate-900 truncate">Flat ${escapeHtml(m.flat)} &bull; ${escapeHtml(m.name)}</p>
+                        <p class="text-[11px] text-slate-600 truncate">Tenant: ${escapeHtml(m.tenant.name || '—')} &bull; Ends ${formatDateReadable(m.tenant.leaseEnd)}</p>
+                        <span class="inline-flex mt-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${tl.badgeClass}">${escapeHtml(tl.label)}</span>
+                      </div>
+                      ${hasPerm('canAgreementReminder') ? `
+                        <button type="button" onclick="openLeaseReminderModal('${m.id}')" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-[11px] font-semibold transition">Remind</button>
+                      ` : ''}
+                    </div>
+                  `).join('')}
+                </div>
+              ` : '<p class="text-xs text-emerald-700 font-medium py-3 text-center">No rental agreements expiring in the next 3 months!</p>'}
+            </div>
+          `;
+        })() : ''}
 
         <!-- Pinned Daily Updates & Upcoming Events -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
