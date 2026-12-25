@@ -2882,10 +2882,7 @@
             .map(m => ({ m, tl: getLeaseTimeline(m.tenant.leaseStart, m.tenant.leaseEnd) }))
             .filter(x => {
               if (!x.tl) return false;
-              const endD = new Date(x.m.tenant.leaseEnd + 'T00:00:00');
-              const isThisMonth = endD.getFullYear() === curY && endD.getMonth() === curM;
-              const isExpiringOrExpired = x.tl.daysLeft <= 30;
-              return isThisMonth || isExpiringOrExpired;
+              return x.tl.daysLeft <= 90;
             })
             .sort((a, b) => a.tl.daysLeft - b.tl.daysLeft);
           return `
@@ -2894,9 +2891,9 @@
                 <div>
                   <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
                     <i data-lucide="calendar-clock" class="w-4 h-4 text-amber-600"></i>
-                    Upcoming Agreement Renewals (${escapeHtml(monthLabel)})
+                    Upcoming Agreement Renewals (Next 3 Months &amp; Expired)
                   </h3>
-                  <p class="text-[11px] text-slate-500 mt-0.5">Rented flats expiring this month, within 30 days, or already expired.</p>
+                  <p class="text-[11px] text-slate-500 mt-0.5">Rented flats expiring in the next 3 months (90 days) or already expired.</p>
                 </div>
                 <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${dueAgreements.length ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}">${dueAgreements.length} ${dueAgreements.length === 1 ? 'Flat' : 'Flats'}</span>
               </div>
@@ -2915,7 +2912,7 @@
                     </div>
                   `).join('')}
                 </div>
-              ` : '<p class="text-xs text-emerald-700 font-medium py-3 text-center">No rental agreements expiring this month!</p>'}
+              ` : '<p class="text-xs text-emerald-700 font-medium py-3 text-center">No rental agreements expiring in the next 3 months!</p>'}
             </div>
           `;
         })() : ''}
@@ -3668,7 +3665,7 @@
         </div>
 
         <!-- Flats Grid -->
-        <div id="directory-flats-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 items-start scroll-mt-20">
+        <div id="directory-flats-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch scroll-mt-20">
           ${(() => {
             const isUnfiltered = !dirSearch.trim() && dirFilterFloor === 'All' && dirFilterOccupancy === 'All';
             const visibleFlats = isUnfiltered ? filtered.slice(0, dirDisplayLimit) : filtered;
@@ -3676,7 +3673,7 @@
             return (visibleFlats.length ? visibleFlats.map(m => {
             const cmRole = getCommitteeDesignationForMember(m);
             return `
-            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 hover:border-brand-300 hover:shadow-md transition flex flex-col justify-between">
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 h-full hover:border-brand-300 hover:shadow-md transition flex flex-col justify-between">
               <div>
                 <div class="flex items-start justify-between gap-2 ${isCommittee() ? 'cursor-pointer' : ''}" ${isCommittee() ? `onclick="openResidentDetailsModal('${m.id}')"` : ''}>
                   <div>
